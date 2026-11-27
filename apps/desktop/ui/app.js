@@ -562,8 +562,8 @@
   function renderRuler(view){
     const px=view.pixelsPerSecond, ticks=[], seconds=[1,2,5,10,15,30,60,120,300,600,900,1800,3600,7200,14400];
     const step=seconds.find(x=>x*px>=85)||Math.ceil(85/px/3600)*3600;
-    for(let s=Math.max(0,Math.ceil(view.start/step)*step);s<=view.end+1e-7;s+=step)ticks.push(`<span class="ruler-tick" style="left:${s/duration*100}%">${rulerLabel(s)}</span>`);
-    if(px/fps>=8){const frameSteps=[1,2,5,10,15,20,30,60],fstep=frameSteps.find(x=>x*px/fps>=34)||fps;const from=Math.max(0,Math.ceil(view.start*fps/fstep)*fstep),to=Math.min(Math.floor(duration*fps),Math.ceil(view.end*fps));for(let f=from;f<=to;f+=fstep){if(f%fps===0)continue;const s=f/fps;ticks.push(`<span class="ruler-frame-tick" style="left:${s/duration*100}%" title="${time(s)}">${f%fps}</span>`);}}
+    for(let s=Math.max(0,Math.ceil(view.start/step)*step);s<=view.end+1e-7;s+=step)ticks.push(`<span class="ruler-tick" data-ruler-frame="${s*fps}" style="left:${s/duration*100}%">${rulerLabel(s)}</span>`);
+    if(px/fps>=8){const frameSteps=[1,2,5,10,15,20,30,60],fstep=frameSteps.find(x=>x*px/fps>=34)||fps;const from=Math.max(0,Math.ceil(view.start*fps/fstep)*fstep),to=Math.min(Math.floor(duration*fps),Math.ceil(view.end*fps));for(let f=from;f<=to;f+=fstep){if(f%fps===0)continue;const s=f/fps;ticks.push(`<span class="ruler-frame-tick" data-ruler-frame="${f}" style="left:${s/duration*100}%" title="${time(s)}">${f%fps}</span>`);}}
     $('#ruler').innerHTML=ticks.join('')+(cacheAvailable?'<div class="shot-cache-ready" title="已缓存的拍摄画面">'+cacheBars+'</div>':'')+(state.markers||[]).filter(m=>m.time<=duration&&m.time>=view.start&&m.time<=view.end).map(m=>`<button type="button" class="timeline-marker" data-marker="${esc(m.id)}" style="left:${m.time/duration*100}%" title="${esc(m.name)} · ${time(m.time)}；单击定位，双击编辑" aria-label="${esc(m.name)}">◆</button>`).join('')+`<div class="ruler-playhead" style="left:${state.current/duration*100}%"></div>`;
   }
   function fadeMarkup(clip,track){
@@ -748,7 +748,50 @@
     const settings=$('#clip-render-settings');
     if(settings)settings.onclick=()=>{openProjectSettings();selectSettingsPage('render');};
   }
-  function renderInspector(){if(catalogAudioPlayer){catalogAudioPlayer.pause();catalogAudioPlayer=null;}
+  // Let Chromium move focus before a change-on-blur handler replaces the controls.
+  let tabbingInspector=false,inspectorRedrawPending=false,inspectorOwner='';
+  $('#inspector').addEventListener('keydown',event=>{
+    if(event.key!=='Tab'||event.ctrlKey||event.metaKey||event.altKey||tabbingInspector)return;
+    tabbingInspector=true;
+    setTimeout(()=>{
+      tabbingInspector=false;
+      if(inspectorRedrawPending){inspectorRedrawPending=false;renderInspector();}
+    },0);
+  },true);
+  function inspectorControlKey(el){
+    if(el.id)return el.id;
+    return JSON.stringify([el.localName,el.name,el.type==='radio'?el.value:null,
+      el.getAttribute('aria-label'),Object.entries(el.dataset),
+      el.matches('button,summary')?el.textContent.trim():null]);
+  }
+  function renderInspector(){
+    if(tabbingInspector){inspectorRedrawPending=true;return;}
+    const panel=$('#inspector'),owner=JSON.stringify([state.projectId,state.selectedClip,state.selected,selectedAsset,hasMultiSelection()]);
+    const sameView=inspectorOwner===owner,active=document.activeElement;
+    const control=sameView&&panel.contains(active)&&active!==panel?active:null;
+    const key=control&&inspectorControlKey(control),scrollTop=panel.scrollTop;
+    const selection=control&&typeof control.selectionStart==='number'?
+      [control.selectionStart,control.selectionEnd,control.selectionDirection]:null;
+    const detailsState=new Map();
+    if(sameView)for(const detail of panel.querySelectorAll('details')){
+      detailsState.set(detail.querySelector(':scope > summary')?.textContent,detail.open);
+    }
+    inspectorOwner=owner;
+    drawInspector();
+    for(const detail of panel.querySelectorAll('details')){
+      const name=detail.querySelector(':scope > summary')?.textContent;
+      if(detailsState.has(name))detail.open=detailsState.get(name);
+    }
+    if(sameView&&panel.scrollTop!==scrollTop)panel.scrollTop=scrollTop;
+    if(control&&!control.isConnected&&document.activeElement===document.body){
+      const next=Array.from(panel.getElementsByTagName(control.localName)).find(el=>inspectorControlKey(el)===key);
+      if(next&&!next.disabled&&next.checkVisibility()){
+        next.focus({preventScroll:true});
+        if(selection&&next.value===control.value)next.setSelectionRange(...selection);
+      }
+    }
+  }
+  function drawInspector(){if(catalogAudioPlayer){catalogAudioPlayer.pause();catalogAudioPlayer=null;}
     const panel=$('#inspector'),selection=!selectedAsset&&!hasMultiSelection()?state.selectedClip||'':'';
     if(panel.dataset.clipId!==selection){panel.dataset.clipId=selection;panel.scrollTop=0;}
     const asset=assetById(selectedAsset);
@@ -805,7 +848,7 @@
     if(supportedActor(o)){const chosen=o.costumeAssetId&&costumeDefinitions.find(a=>a.id===o.costumeAssetId);section+=`<div class="inspector-section"><div class="section-title">服装</div><div class="asset-property"><span>已选</span><b>${esc(o.costumeAssetId?(chosen?assetDisplay(chosen):'素材缺失：'+o.costumeAssetId):'基础服装')}</b></div><button class="add-component" id="costume-choose">选择服装</button>${o.costumeAssetId?`${chosen?.playerAvailable&&costumeSupported?`<p class="hint">使用基础脸部与头发；${costumePhysics?'身体动态为实验近似，可在渲染设置中选择物理方式；不同服装尚需验收。':'此服装的衣物物理未启用。'}请检查预览连接状态。</p>`:'<p class="error">所选服装尚未应用，预览仍为基础服，暂不能导出。</p>'}<button class="add-component" id="costume-reset">恢复基础服装</button>`:'<p class="hint">也可将对应角色的服装素材拖到层级中的角色上。</p>'}</div>`;}
     if(animationLayersSupported&&supportedActor(o))section+=layerUI.residentMarkup(o);
     const all=o.components.map(key=>comp(key));
-    $('#inspector').innerHTML=`<div class="selection-tag"><div class="selection-icon">${icon(o.icon)}</div><div><strong>${esc(o.name)}</strong><small>${esc(o.type)} · 场景对象</small></div></div>${section}<div class="inspector-section"><div class="section-title">${icon('spark')} 组件 <span class="section-meta">${all.length} 个</span></div>${all.map(x=>`<div class="component-chip">${icon(x.icon)} ${esc(x.name)}<span>已添加</span></div>`).join('')||'<p class="hint">还没有添加组件</p>'}<button class="add-component" id="add-component">＋ 添加组件 &nbsp; <kbd>Tab</kbd></button><p class="hint">选中场景对象后，按 Tab 可快速搜索和添加组件。</p></div>`;
+    $('#inspector').innerHTML=`<div class="selection-tag"><div class="selection-icon">${icon(o.icon)}</div><div><strong>${esc(o.name)}</strong><small>${esc(o.type)} · 场景对象</small></div></div>${section}<div class="inspector-section"><div class="section-title">${icon('spark')} 组件 <span class="section-meta">${all.length} 个</span></div>${all.map(x=>`<div class="component-chip">${icon(x.icon)} ${esc(x.name)}<span>已添加</span></div>`).join('')||'<p class="hint">还没有添加组件</p>'}<button class="add-component" id="add-component">＋ 添加组件</button><p class="hint">点击时间轴画布后，按 Tab 可搜索和添加内容。</p></div>`;
     $('#add-component').onclick=openComponentModal;if(animationLayersSupported&&supportedActor(o))layerUI.bindResident(o);
     const removeProp=$('#remove-scene-prop');if(removeProp)removeProp.onclick=()=>{try{removeClassroomChair(o);}catch(error){notify(error.message);}};
     const costumeChoose=$('#costume-choose');if(costumeChoose)costumeChoose.onclick=()=>openCostumePicker(o.id);
@@ -1292,7 +1335,8 @@
       // prevent default focus transfer. Focus the actual control, or the panel
       // for non-focusable content, before those handlers run.
       if(focusPanel)(control||panel).focus({preventScroll:true});
-    }else if(target.closest('#assets-panel')||tab?.dataset.dockTab==='assets')editingScope='assets';else if(target.closest('#hierarchy')||tab?.dataset.dockTab==='hierarchy')editingScope='hierarchy';else if(target.closest('.creator-preview-panel,.preview-area,.viewport')||tab?.dataset.dockTab==='preview')editingScope='preview';
+    }else if(target.closest('.right-panel')||tab?.dataset.dockTab==='inspector')editingScope='inspector';
+    else if(target.closest('#assets-panel')||tab?.dataset.dockTab==='assets')editingScope='assets';else if(target.closest('#hierarchy')||tab?.dataset.dockTab==='hierarchy')editingScope='hierarchy';else if(target.closest('.creator-preview-panel,.preview-area,.viewport')||tab?.dataset.dockTab==='preview')editingScope='preview';
   }
   document.addEventListener('pointerdown',e=>{if(e.button===0)updateEditingScope(e.target,true);},true);
   document.addEventListener('focusin',e=>updateEditingScope(e.target),true);
@@ -1620,7 +1664,35 @@
   $('#tracks').addEventListener('pointerup',e=>{if(e.target.closest('[data-clip]'))window.CreatorPanelLayout?.activate('inspector');});
   function seekRuler(e){const r=$('#ruler').getBoundingClientRect();state.current=quantize(Math.max(0,Math.min(duration,(e.clientX-r.left)/r.width*duration)));updateClock();}
   $('#ruler').ondblclick=e=>{const m=e.target.closest('[data-marker]');if(m)editTimelineMarker(m.dataset.marker);};
-  $('#ruler').onpointerdown=e=>{if(e.button!==0)return;const m=e.target.closest('[data-marker]');if(m){const marker=state.markers?.find(x=>x.id===m.dataset.marker);if(marker)seekFrame(Math.round(marker.time*fps));return;}commitInspectorInput();$('#ruler').setPointerCapture(e.pointerId);seekRuler(e);};$('#ruler').onpointermove=e=>{if(e.buttons)seekRuler(e);};
+  const rulerScale=$('#ruler');
+  let rulerDrag=null;
+  rulerScale.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary)return;
+    const markerButton=e.target.closest('[data-marker]');
+    if(markerButton){
+      const marker=state.markers?.find(m=>m.id===markerButton.dataset.marker);
+      if(marker)seekFrame(Math.round(marker.time*fps));
+      return;
+    }
+    e.preventDefault();
+    commitInspectorInput();
+    if(playing)setPlaying(false);
+    rulerScale.setPointerCapture(e.pointerId);
+    const tick=e.target.closest('[data-ruler-frame]');
+    rulerDrag={id:e.pointerId,labelX:tick?e.clientX:null};
+    if(tick){state.current=Number(tick.dataset.rulerFrame)/fps;updateClock();}
+    else seekRuler(e);
+  };
+  window.addEventListener('pointermove',e=>{
+    if(e.pointerId!==rulerDrag?.id||!(e.buttons&1))return;
+    if(rulerDrag.labelX!==null&&Math.abs(e.clientX-rulerDrag.labelX)<3)return;
+    rulerDrag.labelX=null;
+    seekRuler(e);
+  });
+  const endRulerDrag=e=>{if(e.pointerId===rulerDrag?.id)rulerDrag=null;};
+  window.addEventListener('pointerup',endRulerDrag);
+  window.addEventListener('pointercancel',endRulerDrag);
+  window.addEventListener('blur',()=>{rulerDrag=null;});
   const audioPlayers=new Map();
   function retireAudioPlayer(key,entry){entry.retired=true;entry.audio.pause();audioPlayers.delete(key);}
   const originalAudioPlayers=new Map();let originalAudioContext=null;
@@ -1798,7 +1870,7 @@
   $('#play').onclick=()=>{commitInspectorInput();setPlaying(!playing);};$('#back-start').onclick=()=>{commitInspectorInput();state.current=0;setPlaying(false);updateClock();};
   function tick(now){if(playing){if(uiSceneGate&&Math.abs(state.current-uiSceneGate.time)>1e-6)uiSceneGate=null;if(lastTick&&!uiSceneGate){const next=Math.min(duration,state.current+(now-lastTick)/1000);try{const audioBoundary=audioEffectsPreview.boundary(state.current,next),until=audioBoundary===null?next:audioBoundary,gate=CreatorUITransitions.nextGate(state,state.current,until,sceneAt);if(gate){uiSceneGate=gate;state.current=gate.time;}else state.current=until;}catch(error){setPlaying(false);notify(error.message);}}lastTick=now;if(state.current>=duration)setPlaying(false);try{updateClock();}catch(error){stopForPreviewError(error.message);}}requestAnimationFrame(tick);}requestAnimationFrame(tick);
   document.addEventListener('keydown',e=>{
-    if(e.isComposing)return;
+    if(e.isComposing||e.defaultPrevented)return;
     if(e.key==='Escape'&&assetContextMenu){e.preventDefault();closeAssetContextMenu();return;}
     if(!$('#overlay').classList.contains('hidden')){if(e.key==='Escape'&&!exporting&&!translationCooking)closeModal();return;}
     if(e.target.closest('input:not([type="range"]),textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
@@ -1821,7 +1893,7 @@
       if(ctrl&&!e.altKey&&key==='a')return run(()=>{soloClipId=null;setTimelineSelection(state.tracks.flatMap(t=>t.clips.map(c=>c.id)));});
       if(ctrl&&!e.altKey&&!e.shiftKey&&key==='b')return run(splitSelected);
       if(ctrl&&!e.altKey&&key==='g')return run(e.shiftKey?ungroupSelected:groupSelected);
-      if(ctrl&&!e.altKey&&key==='c')return run(copySelectedClip);
+      if(ctrl&&!e.altKey&&key==='c'&&!window.getSelection()?.toString())return run(copySelectedClip);
       if(ctrl&&!e.altKey&&key==='v')return run(pasteClip);
       if(!ctrl&&!e.altKey&&!e.shiftKey&&(key==='q'||key==='w'))return run(()=>trimSelected(key==='q'?'left':'right'));
       if(!ctrl&&!e.altKey&&key==='n')return run(()=>$('#snap').click());
@@ -1830,12 +1902,12 @@
       if(ctrl&&!e.altKey&&['+','=','-','_'].includes(e.key))return run(()=>zoomCenter(zoom*(['-','_'].includes(e.key)?1/1.4:1.4)));
       if(!ctrl&&!e.altKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)){e.preventDefault();if(e.key==='ArrowUp'||e.key==='ArrowDown')seekBoundary(e.key==='ArrowUp'?-1:1);else if(e.key==='Home'||e.key==='End')seekFrame(e.key==='Home'?0:Math.round(duration*fps));else stepFrame((e.key==='ArrowLeft'?-1:1)*(e.shiftKey?10:1));return;}
       if(e.key==='Delete'||e.key==='Backspace')return run(deleteSelected);
-      if(e.key==='Tab'&&!e.shiftKey&&!ctrl&&!e.altKey&&!selectedAsset)return run(openComponentModal);
+      if(e.key==='Tab'&&e.target===$('#timeline-panel')&&document.activeElement===e.target&&!e.shiftKey&&!ctrl&&!e.altKey&&!selectedAsset)return run(openComponentModal);
     }
-    if(!timeline&&!ctrl&&!e.altKey&&['w','r','s'].includes(key))return run(()=>setGizmoMode({w:'move',r:'rotate',s:'scale'}[key]));
+    if(!timeline&&editingScope!=='inspector'&&!ctrl&&!e.altKey&&['w','r','s'].includes(key))return run(()=>setGizmoMode({w:'move',r:'rotate',s:'scale'}[key]));
     if(ctrl&&!e.altKey&&key==='z')return run(e.shiftKey?historyRedo:historyUndo);
     if(ctrl&&!e.altKey&&key==='y')return run(historyRedo);
-    if(e.code==='Space'&&!ctrl&&!e.altKey)return run(()=>setPlaying(!playing));
+    if(e.code==='Space'&&!ctrl&&!e.altKey&&!e.target.closest('button,summary,[role="button"]'))return run(()=>setPlaying(!playing));
     if(e.key==='F2'&&assetSelection.ids.length===1&&!$('#assets-panel').classList.contains('hidden')&&assetById(selectedAsset)?.voiceProvider)return run(()=>{closeAssetContextMenu();renameAsset(selectedAsset);});
   });
 
@@ -2138,7 +2210,7 @@
     $('#open-project').onclick=()=>projectAction(async()=>{if(!await mayLeave())return;const result=await window.projectAPI.open();if(!result)return;const layout=result.document.uiLayout;if(layoutConflict(layout)){const choice=await chooseLayout('工程布局与当前布局不同','请选择使用工程中保存的布局，或保留当前界面布局。',[{label:'使用工程布局',value:'project'},{label:'保留当前布局',value:'current'}]);if(choice==='project')window.CreatorPanelLayout.apply(layout);}applyProject(result.document.state,result.name,layout);notify('工程已打开');});
     $('#save-project').onclick=()=>projectAction(()=>saveProject(false));
     $('#export-project').onclick=()=>projectAction(()=>saveProject(true));
-    window.projectAPI.onMenu(name=>{if(exporting||translationCooking)return;const buttons={new:'#new-project',open:'#open-project',save:'#save-project','save-as':'#export-project',undo:'#undo',redo:'#redo'};if(['undo','redo','copy','paste'].includes(name)&&document.activeElement?.closest('input:not([type=range]):not([type=checkbox]),textarea,[contenteditable]:not([contenteditable=false])')){window.projectAPI.edit(name);return;}if(name==='export-video')openVideoExport();else if(name==='game-inventory')openGameInventory();else if(['editor-settings','pronunciation-settings','translation-settings'].includes(name))openEditorSettings();else if(name==='project-settings')openProjectSettings();else if(name==='reset-layout')window.CreatorPanelLayout?.reset();else if(name==='translate-script')openScriptTranslation();else if((name==='copy'||name==='paste')&&editingScope==='timeline'&&$('#overlay').classList.contains('hidden')&&!timelineEditBusy){if(name==='copy')copySelectedClip();else pasteClip();}else if(buttons[name])$(buttons[name]).click();});
+    window.projectAPI.onMenu(name=>{if(exporting||translationCooking)return;const buttons={new:'#new-project',open:'#open-project',save:'#save-project','save-as':'#export-project',undo:'#undo',redo:'#redo'};if(name==='copy'&&window.getSelection()?.toString()){window.projectAPI.edit(name);return;}if(['undo','redo','copy','paste'].includes(name)&&document.activeElement?.closest('input:not([type=range]):not([type=checkbox]),textarea,[contenteditable]:not([contenteditable=false])')){window.projectAPI.edit(name);return;}if(name==='export-video')openVideoExport();else if(name==='game-inventory')openGameInventory();else if(['editor-settings','pronunciation-settings','translation-settings'].includes(name))openEditorSettings();else if(name==='project-settings')openProjectSettings();else if(name==='reset-layout')window.CreatorPanelLayout?.reset();else if(name==='translate-script')openScriptTranslation();else if((name==='copy'||name==='paste')&&editingScope==='timeline'&&$('#overlay').classList.contains('hidden')&&!timelineEditBusy){if(name==='copy')copySelectedClip();else pasteClip();}else if(buttons[name])$(buttons[name]).click();});
     window.projectAPI.onCloseRequest(async()=>{if(projectBusy){window.projectAPI.closeResult(false);return;}projectBusy=true;let approved=false;try{approved=await mayLeave();}catch(e){projectError(e);}finally{projectBusy=false;window.projectAPI.closeResult(approved);}});
     setInterval(updateProjectLabel,2000);
   }else{

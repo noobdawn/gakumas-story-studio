@@ -98,7 +98,7 @@ html,body{font-size:12px;background:#222428}
 .gizmo-tools{display:flex;align-items:center;gap:3px}.gizmo-tools[hidden]{display:none}.gizmo-tools button{padding:3px 6px;background:#30343a;color:#aeb8bf;border-radius:2px;white-space:nowrap}.gizmo-tools button[aria-pressed="true"]{background:#54738c;color:#fff}
 
 /* The logical time range may be narrower than the viewport at very low zoom. */
-.timeline-inner{min-width:0}.ruler-frame-tick{position:absolute;bottom:0;height:11px;border-left:1px solid #737c82;padding-left:3px;color:#a7b0b6;font-size:9px;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+.timeline-inner{min-width:0}.ruler-frame-tick{position:absolute;bottom:0;height:11px;border-left:1px solid #737c82;padding-left:3px;color:#a7b0b6;font-size:9px;font-variant-numeric:tabular-nums;white-space:nowrap}
 
 .timeline-marquee{position:fixed;z-index:120;border:1px solid #b7d9f7;background:#79b9ee38;pointer-events:none}.timeline-marquee[hidden]{display:none}#select-all-dialogue{white-space:nowrap;color:#cbdce8}
 
@@ -201,3 +201,9 @@ html,body{font-size:12px;background:#222428}
 .config-file-path{display:block;overflow-wrap:anywhere;margin:8px 0;color:#8dcaf0;text-decoration:underline}
 .config-file-actions{display:flex;flex-wrap:wrap;gap:8px 18px}
 .config-file-actions a{color:#8dcaf0;text-decoration:underline}
+
+
+/* Workbench labels are click and drag surfaces. Keep editable and copyable text selectable. */
+.editor-shell{user-select:none}
+.editor-shell :where(input,textarea,[contenteditable]:not([contenteditable="false"]),pre,code,.error){user-select:text}
+.ruler-scale{touch-action:none}

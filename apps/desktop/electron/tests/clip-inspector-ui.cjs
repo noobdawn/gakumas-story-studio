@@ -8,7 +8,7 @@ const store = require('../project-store');
 // Run the actual workbench with isolated media, catalogs and preview transport.
 function fixtureServices() {
   window.q = selector => document.querySelector(selector);
-  window.projectAPI = {onMenu(){}, onCloseRequest(){}};
+  window.projectAPI = {onMenu(fn){window.fixtureMenu=fn;},edit(name){window.fixtureEdit=name;},onCloseRequest(){}};
   window.controlAPI = {
     onCommand(fn){ window.command = (name, args = {}) => fn(name, args); },
     load(){ return {name:'属性检查', document:structuredClone(window.fixtureDocument)}; }
@@ -282,6 +282,7 @@ module.exports=async function(win,ui,temp) {
   assert.ok((closed['b_mouth.mouth_003']||0)<.01);
   assert.equal(pause['b_mouth.mouth_002'],1);
   assert.equal(pause['b_mouth.mouth_003']||0,0);
+  const editorFocus=await require('./editor-focus-ui.cjs')({win,fixture,load,js,snapshot});
   const timelineMediaDrop=await require('./timeline-media-drop-ui.cjs')({win,fixture,load,js,snapshot});
-  return {clipInspector:'passed',timelineMediaDrop};
+  return {clipInspector:'passed',editorFocus,timelineMediaDrop};
 };
