@@ -76,3 +76,19 @@ PID 已消失也不能立即推断缓存空闲：可能仍有宿主、导入器�
 ## 验证记录
 
 分别记录工程格式与剧情绑定、骨架或 GPU 离屏检查、可见预览、配音试听和实际导出范围。抽查时注明画面里包含的字幕、口型、滤镜与人物图层。
+
+
+## 便携工程工具
+
+在 GSS 源码仓库或安装版根目录使用 Node.js 22+ 运行以下命令。每次解包使用独立的数据目录和新的输出文件，确认输入是作者最后编辑的版本。
+
+```powershell
+$tool = 'apps/desktop/electron/gss-project.cjs'
+node $tool validate 用户修改.gssproj
+node $tool unpack 用户修改.gssproj 当前稿.json --data 本轮素材库
+# 按剧情、轨道与片段 ID 编辑当前稿，保留其他字段和扩展数据
+node $tool pack 当前稿.json 下一版.gssproj --data 本轮素材库
+node $tool validate 下一版.gssproj
+```
+
+从零编排或从旧 JSON 迁移时，给 `pack` 传 `--data 原素材库` 或 `--media 映射.json`。映射的键是工程素材 ID，值是相对于映射文件的媒体路径。识别到的游戏音频保留当前批次来源和循环点。工程数据版本、限制、旧库缺件处理和完整示例见 GSS 仓库的 `docs/developer/portable-project.md`。

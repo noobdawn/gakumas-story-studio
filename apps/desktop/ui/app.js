@@ -157,7 +157,7 @@
   for(const track of state.tracks)if(track.type==='camera')for(const clip of track.clips){if(clip.keyframes?.length){clip.propertyKeys ||= {};clip.propertyKeys.fov ||= clip.keyframes;delete clip.keyframes;}}
   const exampleAssets=[{id:'demo-scene-room',type:'场景',alias:'',source:'练习室'},{id:'demo-texture-face',type:'贴图',alias:'手毬 · 脸部',source:'t_chr_ttmr-base-0000_fce_col',thumbnail:'../three-probe/local-assets/lookdev/t_chr_ttmr-base-0000_fce_col.png'},{id:'demo-texture-hair',type:'贴图',alias:'',source:'t_chr_ttmr-base-0000_hir_col_alp',thumbnail:'../three-probe/local-assets/lookdev/t_chr_ttmr-base-0000_hir_col_alp.png'}];
   if(!desktop)for(const a of exampleAssets)if(!state.assets.some(x=>x.id===a.id))state.assets.push(a);
-  function normalizeState(s) { s.story ||=CreatorStory.blank();CreatorStory.validate(s); if(!s.projectId)s.projectId=id(); if(s.sceneId===undefined)s.sceneId=performance?'trainingroom':null; if(!s.globalSettings) s.globalSettings={outlineEnabled:true,outlineWidth:0.15,physicsEnabled:s.objects.find(o=>o.id==='ttmr')?.physicsEnabled===true}; Object.assign(s.globalSettings,CreatorRenderSettings.physicsSettings(CreatorRenderSettings.physicsMode(s.globalSettings))); s.globalSettings.duration ??=30;s.globalSettings.fps ??=30;s.globalSettings.aspect ??='16:9';s.globalSettings.render=CreatorRenderSettings.normalize(s.globalSettings.render); if(animationLayersSupported)CreatorAnimationLayers.normalize(s,id);CreatorUITransitions.migrate(s,id);CreatorTimelineEdit.prune(s);CreatorPostEffects.validate(s);CreatorComposition.validate(s);return s; }
+  function normalizeState(s) { s.story ||=CreatorStory.blank();CreatorStory.validate(s); if(!s.projectId)s.projectId=id(); if(s.sceneId===undefined)s.sceneId=performance?'trainingroom':null; if(!s.globalSettings) s.globalSettings={outlineEnabled:true,outlineWidth:0.15,physicsEnabled:s.objects.find(o=>o.id==='ttmr')?.physicsEnabled===true}; Object.assign(s.globalSettings,CreatorRenderSettings.physicsSettings(CreatorRenderSettings.physicsMode(s.globalSettings))); s.globalSettings.duration ??=30;s.globalSettings.fps ??=30;s.globalSettings.aspect ??='16:9';s.globalSettings.render={...s.globalSettings.render,...CreatorRenderSettings.normalize(s.globalSettings.render)}; if(animationLayersSupported)CreatorAnimationLayers.normalize(s,id);CreatorUITransitions.migrate(s,id);CreatorTimelineEdit.prune(s);CreatorPostEffects.validate(s);CreatorComposition.validate(s);return s; }
   function syncTiming(){duration=state.globalSettings.duration;fps=state.globalSettings.fps;frame=1/fps;$('.viewport').style.aspectRatio=state.globalSettings.aspect.replace(':',' / ');$('.time-total').textContent='/ '+time(duration);}
   normalizeState(state);
   let gazePickId=null;
@@ -1949,12 +1949,12 @@
     if(e.key==='F2'&&assetSelection.ids.length===1&&!$('#assets-panel').classList.contains('hidden')&&assetById(selectedAsset)?.voiceProvider)return run(()=>{closeAssetContextMenu();renameAsset(selectedAsset);});
   });
 
-  let projectName='未命名原型工程', savedFingerprint='', projectBusy=false, translationCooking=false, projectLayout;
+  let projectName='未命名原型工程', savedFingerprint='', projectBusy=false, translationCooking=false, projectLayout, projectEnvelope={};
   function fingerprint(s=state){const {selected,selectedClip,current,...content}=s;return JSON.stringify(content);}
   function scheduleProjectLabel(){if(desktop&&!projectLabelTimer)projectLabelTimer=setTimeout(updateProjectLabel,50);}
   function updateProjectLabel(){if(projectLabelTimer){clearTimeout(projectLabelTimer);projectLabelTimer=0;}if(desktop)$('#project-name').textContent=projectName+(fingerprint()===savedFingerprint?'':' *');}
   function projectError(error){showModal(`<div class="modal-head"><div><h2>操作失败</h2><p>${esc(error?.message||error)}</p></div><button class="icon-button" data-close aria-label="关闭">${icon('close')}</button></div><div class="modal-body"><p class="hint">当前工程仍保留在编辑器中。</p></div>`);}
-  function documentFor(s,layout=projectLayout){return {format:'gakumas-creator-project',version:1,resources:{character:'ttmr-casl-0002-prepared'},state:s,...(layout?{uiLayout:layout}:{})};}
+  function documentFor(s,layout=projectLayout){return {format:'gakumas-creator-project',version:1,resources:{character:'ttmr-casl-0002-prepared'},...projectEnvelope,state:s,...(layout?{uiLayout:layout}:{})};}
   const layoutConflict=layout=>Boolean(layout&&window.CreatorPanelLayout&&JSON.stringify(CreatorLayoutSchema.normalize(layout))!==JSON.stringify(window.CreatorPanelLayout.snapshot()));
   async function saveProject(saveAs=false){
     finishGizmoEdit();commitInspectorInput();setPlaying(false);
@@ -1972,7 +1972,9 @@
     if(answer==='save')return saveProject(false);
     return false;
   }
-  function applyProject(next,name,layout){
+  function applyProject(next,name,layout,document={}){
+    const {state:loadedState,uiLayout:loadedLayout,...envelope}=document;projectEnvelope=envelope;
+    for(const asset of [...state.assets,...next.assets]) if(asset.scope) {delete assetThumbs[asset.id];delete assetIssues[asset.id];}
     finishGizmoEdit();projectLayout=layout;
     setPlaying(false);for(const [key,entry] of audioPlayers)retireAudioPlayer(key,entry);selectedClipIds.clear();soloClipId=null;setTimelineMode('select');state=normalizeState(next);shotCache?.invalidate();codePreview?.reset();clearPanelSelections();knownTimelineTracks=new Set(state.tracks.map(t=>t.id));collapsedTimelineGroups.clear();clipClipboard=null;selectedAsset=null;treeExpanded=true;assetFilter='全部';assetSourceFilter='all';$('#asset-source-filter').value='all';undoStack.length=0;redoStack.length=0;bridgeLast='';projectName=name;
     render();resizeTimeline();updateHistoryButtons();savedFingerprint=fingerprint();updateProjectLabel();for(const a of state.assets)loadAssetPreview(a);
@@ -2204,7 +2206,7 @@
       return {enabled:next.physicsEnabled,mode};
     }
     if(command==='preview.seek'){
-      if(unsupportedScale())throw Error('当前 Player 不支持工程缩放，请使用新版三轴实验入口');if(missingProps())throw Error('当前 Player 不支持工程中的教室道具');if(actorUnavailable())throw Error('角色素材不可用：'+actorUnavailable().name);if(performance&&!idleSupported)throw Error('当前 Player 不支持角色常驻动画');if(missingIdle())throw Error('常驻动画素材不可用：'+missingIdle().name);setPlaying(false);state.current=number(args.time,0,duration);render();if(missingScene())throw Error('场景素材不可用：'+missingScene());const missing=state.tracks.filter(t=>t.type==='animation'&&t.enabled!==false).flatMap(t=>t.clips).find(c=>clipActive(c)&&!motionDefinition(c.assetId));if(missing)throw Error('动作素材不可用：'+missing.name);
+      if(unsupportedScale())throw Error('当前 Player 不支持工程缩放，请使用新版三轴实验入口');if(missingProps())throw Error('当前 Player 不支持工程中的教室道具');if(actorUnavailable())throw Error('角色素材不可用：'+actorUnavailable().name);if(performance&&!idleSupported)throw Error('当前 Player 不支持角色常驻动画');if(missingIdle())throw Error('常驻动画素材不可用：'+missingIdle().name);setPlaying(false);state.current=number(args.time,0,duration);render();if(missingScene())throw Error('场景素材不可用：'+missingScene());const missing=state.tracks.filter(t=>t.type==='animation'&&t.enabled!==false).flatMap(t=>t.clips).find(c=>clipActive(c)&&!c.gaze&&!motionDefinition(c.assetId));if(missing)throw Error('动作素材不可用：'+missing.name);
       const deadline=Date.now()+10000;while(bridgeBusy||bridgePending){if(Date.now()>deadline)throw Error('预览连接繁忙');await new Promise(r=>setTimeout(r,20));}
       await Promise.all(prepareLayerFaces());const snapshot=playerSnapshot();const cachedShot=shotCache?.lookup(state.current,snapshot);if(cachedShot)snapshot.readShot=cachedShot;if(!snapshot)throw Error('场景或相机不可用');const reply=await hostPost('state',{...snapshot,id:++bridgeId});return {time:state.current,applied:reply.ok,snapshot,...(Array.isArray(reply.physicsMetrics)?{physicsMetrics:reply.physicsMetrics}:{}),...(pendingCostume()?{costumePending:true,warning:'所选服装尚未应用，预览为基础服'}:{})};
     }
@@ -2216,7 +2218,7 @@
       if(fingerprint()!==savedFingerprint&&args.discard!==true)throw Error('当前工程有未保存的更改');await window.projectAPI.forget();applyProject(newProjectState(),'未命名原型工程');return {created:true};
     }
     if(command==='project.load'){
-      if(fingerprint()!==savedFingerprint&&args.discard!==true)throw Error('当前工程有未保存的更改');if(args.layout!==undefined&&!['project','current'].includes(args.layout))throw Error('布局选择无效');const result=await window.controlAPI.load(str(args.path)),layout=result.document.uiLayout,conflict=layoutConflict(layout);if(layout&&args.layout==='project')window.CreatorPanelLayout.apply(layout);applyProject(result.document.state,result.name,layout);return {name:result.name,layoutConflict:conflict,layoutApplied:Boolean(layout&&args.layout==='project')};
+      if(fingerprint()!==savedFingerprint&&args.discard!==true)throw Error('当前工程有未保存的更改');if(args.layout!==undefined&&!['project','current'].includes(args.layout))throw Error('布局选择无效');const result=await window.controlAPI.load(str(args.path)),layout=result.document.uiLayout,conflict=layoutConflict(layout);if(layout&&args.layout==='project')window.CreatorPanelLayout.apply(layout);applyProject(result.document.state,result.name,layout,result.document);return {name:result.name,layoutConflict:conflict,layoutApplied:Boolean(layout&&args.layout==='project')};
     }
     if(command==='video.export'){
       if(!videoExport||!['720','1080'].includes(args.quality))throw Error('导出设置不可用');setPlaying(false);const output=await window.controlAPI.checkOutput(str(args.path));return await exportMovie(output,args.quality,true,null,args.mode??'gpu');
@@ -2245,7 +2247,7 @@
   if(desktop){
     $('#new-project').hidden=false;$('#open-project').hidden=false;$('#export-label').textContent='另存为';
     $('#new-project').onclick=()=>projectAction(async()=>{if(!await mayLeave())return;await window.projectAPI.forget();applyProject(newProjectState(),'未命名原型工程');notify('已新建工程');});
-    $('#open-project').onclick=()=>projectAction(async()=>{if(!await mayLeave())return;const result=await window.projectAPI.open();if(!result)return;const layout=result.document.uiLayout;if(layoutConflict(layout)){const choice=await chooseLayout('工程布局与当前布局不同','请选择使用工程中保存的布局，或保留当前界面布局。',[{label:'使用工程布局',value:'project'},{label:'保留当前布局',value:'current'}]);if(choice==='project')window.CreatorPanelLayout.apply(layout);}applyProject(result.document.state,result.name,layout);notify('工程已打开');});
+    $('#open-project').onclick=()=>projectAction(async()=>{if(!await mayLeave())return;const result=await window.projectAPI.open();if(!result)return;const layout=result.document.uiLayout;if(layoutConflict(layout)){const choice=await chooseLayout('工程布局与当前布局不同','请选择使用工程中保存的布局，或保留当前界面布局。',[{label:'使用工程布局',value:'project'},{label:'保留当前布局',value:'current'}]);if(choice==='project')window.CreatorPanelLayout.apply(layout);}applyProject(result.document.state,result.name,layout,result.document);notify('工程已打开');});
     $('#save-project').onclick=()=>projectAction(()=>saveProject(false));
     $('#export-project').onclick=()=>projectAction(()=>saveProject(true));
     window.projectAPI.onMenu(name=>{if(exporting||translationCooking)return;const buttons={new:'#new-project',open:'#open-project',save:'#save-project','save-as':'#export-project',undo:'#undo',redo:'#redo'};if(name==='copy'&&window.getSelection()?.toString()){window.projectAPI.edit(name);return;}if(['undo','redo','copy','paste'].includes(name)&&document.activeElement?.closest('input:not([type=range]):not([type=checkbox]),textarea,[contenteditable]:not([contenteditable=false])')){window.projectAPI.edit(name);return;}if(name==='export-video')openVideoExport();else if(name==='game-inventory')openGameInventory();else if(['editor-settings','pronunciation-settings','translation-settings'].includes(name))openEditorSettings();else if(name==='project-settings')openProjectSettings();else if(name==='reset-layout')window.CreatorPanelLayout?.reset();else if(name==='translate-script')openScriptTranslation();else if((name==='copy'||name==='paste')&&editingScope==='timeline'&&$('#overlay').classList.contains('hidden')&&!timelineEditBusy){if(name==='copy')copySelectedClip();else pasteClip();}else if(buttons[name])$(buttons[name]).click();});
@@ -2264,7 +2266,7 @@
     await projectAction(async()=>{
       const result=await window.projectAPI.startup();if(!result)return;
       if(state!==initialState||fingerprint()!==initialFingerprint){await window.projectAPI.startupDone(false);notify('已保留当前编辑，未自动载入启动工程');return;}
-      try{const layout=result.document.uiLayout;if(layout)window.CreatorPanelLayout?.apply(layout);applyProject(result.document.state,result.name,layout);await window.projectAPI.startupDone(true);notify('启动工程已自动打开');}
+      try{const layout=result.document.uiLayout;if(layout)window.CreatorPanelLayout?.apply(layout);applyProject(result.document.state,result.name,layout,result.document);await window.projectAPI.startupDone(true);notify('启动工程已自动打开');}
       catch(error){await window.projectAPI.startupDone(false);throw error;}
     });
   }

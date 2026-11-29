@@ -1,5 +1,7 @@
 # 文档入口
 
+新工程默认保存为单个 `.gssproj`。工程媒体与已生成对白随包携带，JSON 仍可打开和另存。[工程迁移、无头工具与格式规范](developer/portable-project.md)
+
 GSS 当前是 Windows 开发预览版。源码、程序下载包与用户数据分别管理；发布状态以仓库 README 和 GitHub Releases 为准。
 
 ## 使用

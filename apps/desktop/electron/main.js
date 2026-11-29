@@ -16,8 +16,19 @@ const path = require('node:path');
 const readline = require('node:readline');
 const fs = require('node:fs');
 const os = require('node:os');
-const store = require('./project-store');
+const store = require('./project-files').create({dataRoot:pathForLibrary(),resolveFilm:ids=>withFilmRead(()=>filmAudio.resolveEntries(ids))});
 const gameDirectory = require('./game-directory').create(pathForLibrary());
+
+async function readProject(file) {
+  const result=await store.read(file);
+  if(path.extname(file).toLowerCase()==='.gssproj') {
+    for(const asset of result.doc.state.assets) {
+      if(asset.scope && ['贴图','视频'].includes(asset.type))
+        asset.visual={...asset.visual,...await library.visualInfo(asset)};
+    }
+  }
+  return result;
+}
 
 function pathForLibrary() { return runtime.data(); }
 
@@ -35,19 +46,19 @@ app.setPath('sessionData', profileDir);
 let setupMode=false,setupReason='';
 let win, host, sessionUrl, closing = false, previewBundles=null, previewPlayer=null, pendingCostumeSave=null,previewCatalog=null;
 let currentProject = null, rendererReady = false, closePending = false;
-const startupProject=require('./startup-project').create({args:process.argv,read:file=>store.read(file),onAccept:project=>{currentProject=project;}});
+const startupProject=require('./startup-project').create({args:process.argv,read:readProject,onAccept:project=>{currentProject=project;}});
 ipcMain.handle('project:startup',event=>{checkSender(event);return startupProject.take();});
 ipcMain.handle('project:startup-done',(event,applied)=>{checkSender(event);return startupProject.accept(applied);});
 const gameDialogs=require('./game-directory-dialogs').create({store:gameDirectory,dialog,window:()=>win});
 const controlToken=process.env.CREATOR_CONTROL_TOKEN||'';
 let controlServer=null, controlSeq=0;const controlPending=new Map();
 function controlEnabled(){return Boolean(controlServer);}
-function controlFile(file,extension){if(typeof file!=='string'||!path.isAbsolute(file)||path.extname(file).toLowerCase()!==extension)throw Error('文件路径无效');return path.resolve(file);}
+function controlFile(file,extension){if(typeof file!=='string'||!path.isAbsolute(file)||![].concat(extension).includes(path.extname(file).toLowerCase()))throw Error('文件路径无效');return path.resolve(file);}
 ipcMain.on('control:result',(event,seq,result)=>{try{checkSender(event);}catch{return;}const pending=controlPending.get(seq);if(!pending)return;controlPending.delete(seq);clearTimeout(pending.timer);result?.ok?pending.resolve(result.result):pending.reject(Error(result?.error||'控制命令失败'));});
 ipcMain.handle('control:film-audio-list',event=>{checkSender(event);if(!controlEnabled())throw Error('控制接口未启用');return filmAudio.list();});
 ipcMain.handle('control:film-audio-import',async(event,ids,projectId)=>{checkSender(event);if(!controlEnabled())throw Error('控制接口未启用');return withFilmRead(async()=>{const entries=await filmAudio.resolveEntries(ids);return library.importFiles(entries.map(x=>x.file),'project',projectId,entries);});});
-ipcMain.handle('control:save-new',async(event,file,doc)=>{checkSender(event);if(!controlEnabled())throw Error('控制接口未启用');file=controlFile(file,'.json');const hash=await store.writeNew(file,doc,writeGuard.assertWritable);currentProject={file,hash};return {name:path.basename(file)};});
-ipcMain.handle('control:load',async(event,file)=>{checkSender(event);if(!controlEnabled())throw Error('控制接口未启用');file=controlFile(file,'.json');const result=await store.read(file);currentProject={file,hash:result.hash};return {document:result.doc,name:path.basename(file)};});
+ipcMain.handle('control:save-new',async(event,file,doc)=>{checkSender(event);if(!controlEnabled())throw Error('控制接口未启用');file=controlFile(file,['.json','.gssproj']);const hash=await store.writeNew(file,doc,writeGuard.assertWritable);currentProject={file,hash};return {name:path.basename(file)};});
+ipcMain.handle('control:load',async(event,file)=>{checkSender(event);if(!controlEnabled())throw Error('控制接口未启用');file=controlFile(file,['.json','.gssproj']);const result=await readProject(file);currentProject={file,hash:result.hash};return {document:result.doc,name:path.basename(file)};});
 ipcMain.handle('control:output',async(event,file)=>{checkSender(event);if(!controlEnabled())throw Error('控制接口未启用');file=controlFile(file,'.mp4');const parent=await fs.promises.realpath(path.dirname(file));await writeGuard.assertWritable(parent);const target=path.join(parent,path.basename(file));try{await fs.promises.lstat(target);throw Error('目标已存在');}catch(e){if(e.code!=='ENOENT')throw e;}return target;});
 ipcMain.on('control:close',event=>{try{checkSender(event);}catch{return;}if(!controlEnabled()||closing)return;closing=true;controlServer.close();shutdownHost().finally(()=>{if(win&&!win.isDestroyed())win.destroy();app.quit();});});
 function dispatchControl(command,args){if(!rendererReady||!win||win.isDestroyed())return Promise.reject(Error('工作台尚未就绪'));return new Promise((resolve,reject)=>{const seq=++controlSeq;const timer=setTimeout(()=>{controlPending.delete(seq);reject(Error('命令超时，执行结果未知'));},(command==='video.export'||command==='video.benchmark'&&args?.fullProject===true)?1800000:300000);controlPending.set(seq,{resolve,reject,timer});win.webContents.send('control:command',seq,command,args);});}
@@ -144,9 +155,9 @@ ipcMain.handle('video:choose', async event => {
 });
 ipcMain.handle('project:open', async event => {
   checkSender(event);
-  const choice=await dialog.showOpenDialog(win,{title:'打开工程',properties:['openFile'],filters:[{name:'演出工程',extensions:['json']}]});
+  const choice=await dialog.showOpenDialog(win,{title:'打开工程',properties:['openFile'],filters:[{name:'演出工程',extensions:['gssproj','json']}]});
   if(choice.canceled) return null;
-  const file=choice.filePaths[0], result=await store.read(file);
+  const file=choice.filePaths[0], result=await readProject(file);
   currentProject={file,hash:result.hash};
   return {document:result.doc,name:path.basename(file)};
 });
@@ -154,7 +165,7 @@ ipcMain.handle('project:save', async (event, document, saveAs) => {
   checkSender(event); store.validate(document);
   let file=currentProject?.file, expected=currentProject?.hash ?? null;
   if(saveAs || !file) {
-    const choice=await dialog.showSaveDialog(win,{title:'保存工程',defaultPath:'演出工程.json',filters:[{name:'演出工程',extensions:['json']}],properties:['showOverwriteConfirmation']});
+    const choice=await dialog.showSaveDialog(win,{title:'保存工程',defaultPath:'演出工程.gssproj',filters:[{name:'便携工程包',extensions:['gssproj']},{name:'工程 JSON',extensions:['json']}],properties:['showOverwriteConfirmation']});
     if(choice.canceled || !choice.filePath) return null;
     file=choice.filePath;
     expected=currentProject && path.resolve(file).toLowerCase()===path.resolve(currentProject.file).toLowerCase()?currentProject.hash:null;
@@ -242,8 +253,9 @@ ipcMain.handle('setup:finish',(event,engine)=>{checkSender(event);return wizard.
 ipcMain.handle('setup:data',async event=>{checkSender(event);if(!setupMode)throw Error('请在初始化向导选择');const target=await wizard.chooseData();if(!target)return;const base=runtime.base;await writeGuard.assertWritable(base);await fs.promises.mkdir(base,{recursive:true});await fs.promises.writeFile(path.join(base,'location.json'),JSON.stringify({directory:target}));process.env.CREATOR_LIBRARY_DIR=target;closing=true;await shutdownHost();app.relaunch();app.quit();});
 
 async function openAssetSetup(reason){
+  if(process.env.CREATOR_TEST_INSTANCE && process.env.CREATOR_CONTROL_HIDDEN==='1')throw Error(reason);
   setupMode=true;setupReason=reason;rendererReady=false;
-  if(!win){win=new BrowserWindow({...windowLayout.options(screen,'setup'),title:'演出工作台 · 资产准备',webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.js')}});windowLayout.watch(win,screen);}
+  if(!win){win=new BrowserWindow({...windowLayout.options(screen,'setup'),show:process.env.CREATOR_CONTROL_HIDDEN!=='1',title:'演出工作台 · 资产准备',webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.js')}});windowLayout.watch(win,screen);}
   win.setMenu(null);win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   const file=path.join(runtime.ui,'asset-setup.html');sessionUrl=require('node:url').pathToFileURL(file).toString();
   win.webContents.on('will-navigate',(event,url)=>{if(url!==sessionUrl)event.preventDefault();});
