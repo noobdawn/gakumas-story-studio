@@ -117,6 +117,7 @@ module.exports=async function(win,ui,temp) {
     for(const selector of selectors)assert.ok(await js(`!!q(${JSON.stringify(selector)})`),id+' '+selector);
   };
 
+  const compactTracks=await require('./compact-tracks-ui.cjs')({win,fixture,load,js,snapshot});
   await load(fixture,null);
   await js(`for(let b=q('[data-group-toggle][aria-expanded="false"]');b;b=q('[data-group-toggle][aria-expanded="false"]'))b.click();
     q('[data-track="track-face"]').scrollIntoView({block:'center'});new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
@@ -285,5 +286,5 @@ module.exports=async function(win,ui,temp) {
   const editorFocus=await require('./editor-focus-ui.cjs')({win,fixture,load,js,snapshot});
   const timelineMediaDrop=await require('./timeline-media-drop-ui.cjs')({win,fixture,load,js,snapshot});
   const timelineViewport=await require('./timeline-viewport-ui.cjs')({win,fixture,load,js,snapshot});
-  return {clipInspector:'passed',editorFocus,timelineMediaDrop,timelineViewport};
+  return {clipInspector:'passed',compactTracks,editorFocus,timelineMediaDrop,timelineViewport};
 };
