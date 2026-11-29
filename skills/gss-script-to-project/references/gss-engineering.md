@@ -80,15 +80,45 @@ PID 已消失也不能立即推断缓存空闲：可能仍有宿主、导入器�
 
 ## 便携工程工具
 
-在 GSS 源码仓库或安装版根目录使用 Node.js 22+ 运行以下命令。每次解包使用独立的数据目录和新的输出文件，确认输入是作者最后编辑的版本。
+在当前 GSS 安装版或对应源码的根目录运行 Node.js 22+。以下 PowerShell 示例共用 `$tool`。工程路径含空格时用引号包住。每条命令成功会输出一行 JSON，失败时查看错误并修复依赖，再继续下一步。
 
 ```powershell
 $tool = 'apps/desktop/electron/gss-project.cjs'
-node $tool validate 用户修改.gssproj
-node $tool unpack 用户修改.gssproj 当前稿.json --data 本轮素材库
-# 按剧情、轨道与片段 ID 编辑当前稿，保留其他字段和扩展数据
-node $tool pack 当前稿.json 下一版.gssproj --data 本轮素材库
-node $tool validate 下一版.gssproj
 ```
 
-从零编排或从旧 JSON 迁移时，给 `pack` 传 `--data 原素材库` 或 `--media 映射.json`。映射的键是工程素材 ID，值是相对于映射文件的媒体路径。识别到的游戏音频保留当前批次来源和循环点。工程数据版本、限制、旧库缺件处理和完整示例见 GSS 仓库的 `docs/developer/portable-project.md`。
+### 从剧本或旧 JSON 生成第一版
+
+编排时保留完整工程文档外层（含 `format`、`resources` 和 `state`）。旧 JSON 可直接作为输入。`--data` 指向含 `projects` 与 `shared` 的 GSS 数据目录；原件散放在别处时，可用 `--media` 为相应的素材 ID 提供文件。一个工程可以同时使用两者。
+
+```powershell
+node $tool pack 初稿.json 第一版.gssproj --data 原素材库
+node $tool validate 第一版.gssproj
+```
+
+例如已有工程素材 ID 为 `451d3950-f44d-4caa-8103-f65c65d060a2`，文件在映射清单旁的 `media` 目录，可在该条 `pack` 命令末尾加 `--media 映射.json`。映射只提供字节位置，工程里仍须保留该 ID 的类型、扩展名和归属。
+
+```json
+{"451d3950-f44d-4caa-8103-f65c65d060a2":"media/对白.wav"}
+```
+
+打包会带上未上轨的工程素材和实际引用的自定义共享素材。若报告缺件，按 ID、原名和受影响的片段查原库或让用户补齐。共享素材描述缺失时还需恢复对应的共享记录，或补录为同 ID 的工程素材。保留待应用语音及其对白关联。
+
+### 工作台编辑后继续另存
+
+```powershell
+node $tool unpack 工作台修改.gssproj 当前稿.json --data 本轮素材库
+# 在当前稿.json 上按稳定 ID 修改本轮指定的内容
+node $tool pack 当前稿.json 下一版.gssproj --data 本轮素材库
+node $tool validate 下一版.gssproj
+node $tool unpack 下一版.gssproj 复核稿.json --data 复核素材库
+```
+
+示例中的输入和输出名相对于当前目录。实际制作时，将它们替换为本轮工作目录和用户交付目录中的路径。第一次 `unpack` 的 JSON 和素材库是一对，`pack` 要使用这同一对。输出文件名须尚未存在。复核用一个空的数据目录，避免误用作者原库。若在工作台又做了 Cook 或修改，先将最新状态另存为包，再从该包继续；这样新增 WAV、音素时间和口型会一起进入下一轮。
+
+比较读回文档与本轮编辑稿中的目标字段；再从底稿选一处应保留的手工镜头或口型关键帧核对。对白同时检查 `dialogue.voice`、`pendingVoice.assetId`（如有）、音频片段和 `lipSyncSource.audioClipId` 的对应关系。工具会把引用的共享媒体恢复为工程专属副本，素材 ID 保持一致。完成交付后清理本轮创建的中间稿和临时素材库；若交付 JSON，保留它实际使用的素材库。
+
+### 游戏素材与兼容性
+
+游戏角色、场景、服装和动作沿用稳定引用。带 `filmAudio` 的游戏声音保留目录 ID、内容摘要与原始循环点。无头解包时保留来源描述，接收方工作台从有效游戏批次恢复音频。需要交付能在指定数据目录播放的 JSON 时，可在该目录的工作台打开包，待媒体恢复后另存 JSON。包校验通过只说明文档和内嵌媒体完整；实际播放、口型观感和视频导出按各自实测范围报告。
+
+遇到不支持的工程版本或必需功能时保留原件，改用兼容版本的工具。格式细节见 GSS 的 `docs/developer/portable-project.md`，源码中的 `scripts/examples/portable-project.cjs` 提供带媒体和对白的可运行人工示例。

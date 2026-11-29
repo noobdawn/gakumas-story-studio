@@ -1,4 +1,4 @@
 interface:
   display_name: "GSS 剧本生成工程"
-  short_description: "按标记剧本编排转场、游戏风格 UI、音效、角色镜头和配音，交付可编辑工程"
-  default_prompt: "使用 $gss-script-to-project，根据剧本的场次、对白和演出标记生成 GSS 工程，编排转场、游戏风格 UI、日常音效、镜头和配音，另存新版本。"
+  short_description: "按剧本编排镜头与配音，生成便携工程包并接续工作台里的手工修改"
+  default_prompt: "使用 $gss-script-to-project，按剧本编排镜头、动作和配音；如需修改已有作品，从用户最新保存的版本继续，另存并校验新的 .gssproj。"
