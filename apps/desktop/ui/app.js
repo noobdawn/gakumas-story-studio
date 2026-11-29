@@ -1103,7 +1103,19 @@
   }
   function componentTarget(){const direct=obj();if(direct)return direct;const selected=state.selectedClip&&getClip(state.selectedClip);if(selected)return state.objects.find(o=>o.id===selected.track.target)||null;const actors=state.objects.filter(supportedActor);return actors.length===1?actors[0]:null;}
   function manageResident(actor){if(!state.objects.includes(actor))return;selectObject(actor.id);$('#resident-add')?.scrollIntoView({block:'center'});}
-  function revealExpressionClip(clipId){const found=getClip(clipId);if(!found)return;revealTimelineTrack(found.track.id);setBottomTab('timeline');renderTimeline();const row=$(`#tracks [data-track="${CSS.escape(found.track.id)}"]`);row?.scrollIntoView({block:'center'});window.CreatorPanelLayout?.activate('inspector');}
+  function scrollToTrackRow(trackId){
+    const scroller=$('.timeline-scroll'),row=$(`#tracks [data-track="${CSS.escape(trackId)}"]`);
+    if(!row||!scroller.clientHeight)return;
+    const bounds=row.getBoundingClientRect(),top=$('#ruler').getBoundingClientRect().bottom;
+    const bottom=scroller.getBoundingClientRect().top+scroller.clientHeight;
+    if(bounds.top<top)scroller.scrollTop+=bounds.top-top;
+    else if(bounds.bottom>bottom)scroller.scrollTop+=bounds.bottom-bottom;
+  }
+  function revealExpressionClip(clipId){
+    const found=getClip(clipId);if(!found)return;
+    revealTimelineTrack(found.track.id);setBottomTab('timeline');renderTimeline();
+    scrollToTrackRow(found.track.id);window.CreatorPanelLayout?.activate('inspector');
+  }
   async function openLayerPicker(actor,track,type='expression',newLayer=false){
     if(!supportedActor(actor)){notify('请先选择要添加片段的角色');return;}
     setPlaying(false);const initial=state;await (type==='animation'?filmMotionReady:faceMotionReady);
@@ -1138,7 +1150,7 @@
       }});
   }
   function addComponent(key){if(key==='visualFilter'){effectsEditor.picker('filter');return;}if(key==='visualEffect'){effectsEditor.picker('effect');return;}if(key==='world'){if(state.tracks.some(t=>t.type==='world')){notify('演出画面已存在');return;}const before=copyState();state.tracks.push({id:id(),type:'world',name:'演出画面',target:'scene',clips:[]});remember(before);closeModal();render();return;}if(key==='media'){mediaEditor.picker();return;}if(key==='post'){openProjectSettings();selectSettingsPage('render');return;}if(key==='ui'){uiEditor.picker();return;}if(key==='dialogue'){openDialogueModal();return;}const o=componentTarget();if(!o)return;if(animationLayersSupported&&supportedActor(o)&&['animation','expression'].includes(key)){openLayerPicker(o,null,key);return;}if(key==='scene'&&o.id!=='scene'){notify('请先选择场景对象');return;}if(['audio','scene','animation'].includes(key)){pickFirstTrackClip(o,key);return;}const before=copyState(),c=comp(key);if(key==='expression'&&faces&&!state.assets.some(a=>a.id==='asset-local-mouth'))state.assets.push({id:'asset-local-mouth',type:'表情',alias:'嘴部张合（研究）',source:'b_mouth.mouth_001'});const len=Math.min(5,duration),start=Math.min(state.current,Math.max(0,duration-len));if(!o.components.includes(key))o.components.push(key);const clip={id:id(),name:key==='expression'?'微笑':c.name,start,len,...(key==='expression'?{weight:80,...(faces?{assetId:'asset-local-mouth',name:'嘴部张合（研究）'}:{})}:{})},trackId=id();state.tracks.push({id:trackId,name:`${o.name} · ${c.name}`,type:key,target:o.id,clips:[clip]});
-    remember(before);closeModal();selectedAsset=null;setBottomTab('timeline');render();notify(`已为 ${o.name} 添加${c.name}轨道`);const scroller=$('.timeline-scroll'),row=$(`#tracks [data-track="${CSS.escape(trackId)}"]`);if(row){const r=row.getBoundingClientRect(),view=scroller.getBoundingClientRect();if(r.bottom>view.bottom)scroller.scrollTop+=r.bottom-view.bottom;else if(r.top<view.top)scroller.scrollTop+=r.top-view.top;}
+    remember(before);closeModal();selectedAsset=null;setBottomTab('timeline');render();notify(`已为 ${o.name} 添加${c.name}轨道`);scrollToTrackRow(trackId);
   }
   function openDialogueModal(insertIndex=CreatorStory.insertionIndex(state,state.current)){
     const actors=state.objects.filter(o=>o.type==='角色'),selected=obj(),target=selected?.type==='角色'?selected:(actors[0]||state.objects.find(o=>o.id==='scene'));

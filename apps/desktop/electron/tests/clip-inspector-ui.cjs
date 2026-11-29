@@ -284,5 +284,6 @@ module.exports=async function(win,ui,temp) {
   assert.equal(pause['b_mouth.mouth_003']||0,0);
   const editorFocus=await require('./editor-focus-ui.cjs')({win,fixture,load,js,snapshot});
   const timelineMediaDrop=await require('./timeline-media-drop-ui.cjs')({win,fixture,load,js,snapshot});
-  return {clipInspector:'passed',editorFocus,timelineMediaDrop};
+  const timelineViewport=await require('./timeline-viewport-ui.cjs')({win,fixture,load,js,snapshot});
+  return {clipInspector:'passed',editorFocus,timelineMediaDrop,timelineViewport};
 };
