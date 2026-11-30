@@ -46,6 +46,8 @@ app.setPath('sessionData', profileDir);
 let setupMode=false,setupReason='';
 let win, host, sessionUrl, closing = false, previewBundles=null, previewPlayer=null, pendingCostumeSave=null,previewCatalog=null;
 let currentProject = null, rendererReady = false, closePending = false;
+const hiddenStartup = process.env.CREATOR_CONTROL_HIDDEN === '1';
+let splash = null;
 const startupProject=require('./startup-project').create({args:process.argv,read:readProject,onAccept:project=>{currentProject=project;}});
 ipcMain.handle('project:startup',event=>{checkSender(event);return startupProject.take();});
 ipcMain.handle('project:startup-done',(event,applied)=>{checkSender(event);return startupProject.accept(applied);});
@@ -229,7 +231,7 @@ function launchHost(window, bundles, player, legacyListen, visual) {
     host.once('error', fail);
     host.once('exit', code => {
       if (!settled) fail(new Error(`Player 宿主退出 (${code})\n${errors}`));
-      else if (connected && !closing && win && !win.isDestroyed()) dialog.showErrorBox('Unity 预览已退出', errors || `宿主退出 (${code})`);
+      else if (connected && rendererReady && !closing && win && !win.isDestroyed()) dialog.showErrorBox('Unity 预览已退出', errors || `宿主退出 (${code})`);
     });
     readline.createInterface({input:host.stdout}).on('line', line => {
       if (!line.startsWith('Editor: ')) return;
@@ -252,30 +254,61 @@ ipcMain.handle('setup:cancel',event=>{checkSender(event);wizard.cancel();});
 ipcMain.handle('setup:finish',(event,engine)=>{checkSender(event);return wizard.finish(engine);});
 ipcMain.handle('setup:data',async event=>{checkSender(event);if(!setupMode)throw Error('请在初始化向导选择');const target=await wizard.chooseData();if(!target)return;const base=runtime.base;await writeGuard.assertWritable(base);await fs.promises.mkdir(base,{recursive:true});await fs.promises.writeFile(path.join(base,'location.json'),JSON.stringify({directory:target}));process.env.CREATOR_LIBRARY_DIR=target;closing=true;await shutdownHost();app.relaunch();app.quit();});
 
+async function openStartupWindow() {
+  splash = new BrowserWindow({
+    width: 400, height: 174, center: true, frame: false, resizable: false,
+    maximizable: false, fullscreenable: false, show: false, backgroundColor: '#24272b',
+    title: 'Gakumas Story Studio', webPreferences: {sandbox: true, contextIsolation: true, nodeIntegration: false}
+  });
+  splash.setMenu(null);
+  splash.once('ready-to-show', () => { if (!closing && splash) splash.show(); });
+  splash.on('close', event => {
+    event.preventDefault();
+    if (closing) return;
+    closing = true;
+    splash.hide();
+    killHostTree();
+  });
+  await splash.loadFile(path.join(runtime.ui, 'startup.html'));
+}
+
+function finishStartupWindow() {
+  if (closing) return;
+  if (!hiddenStartup) win.show();
+  if (splash) {
+    splash.destroy();
+    splash = null;
+  }
+}
+
 async function openAssetSetup(reason){
+  if (closing) return;
   if(process.env.CREATOR_TEST_INSTANCE && process.env.CREATOR_CONTROL_HIDDEN==='1')throw Error(reason);
   setupMode=true;setupReason=reason;rendererReady=false;
-  if(!win){win=new BrowserWindow({...windowLayout.options(screen,'setup'),show:process.env.CREATOR_CONTROL_HIDDEN!=='1',title:'演出工作台 · 资产准备',webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.js')}});windowLayout.watch(win,screen);}
+  if(!win){win=new BrowserWindow({...windowLayout.options(screen,'setup'),show:false,title:'演出工作台 · 资产准备',webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.js')}});windowLayout.watch(win,screen);}
   win.setMenu(null);win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   const file=path.join(runtime.ui,'asset-setup.html');sessionUrl=require('node:url').pathToFileURL(file).toString();
   win.webContents.on('will-navigate',(event,url)=>{if(url!==sessionUrl)event.preventDefault();});
   await win.loadURL(sessionUrl);
+  finishStartupWindow();
 }
 
 async function start() {
   if (process.platform !== 'win32') throw Error('此窗口嵌入实验仅支持 Windows');
   await assetCache.initialise();
+  if (closing) return;
   if(!(await wizard.read()).completed){await openAssetSetup('欢迎使用 GSS，请完成初始化向导。');return;}
   let visual;
   try{visual=await assetCache.pinVisual();}
   catch(error){await openAssetSetup(error.message);return;}
   if(!visual){const info=await assetCache.info();await openAssetSetup(info.warning||'尚无可用的解包资源，请选择游戏目录并准备资源。');return;}
+  if (closing) return;
   const playerArg = process.argv.indexOf('--player');
   const player = playerArg >= 0 && process.argv[playerArg+1] ? path.resolve(process.argv[playerArg+1]) : null;
   const bundles=path.join(visual.view,'characters');previewCatalog=visual.catalog;
   previewBundles=bundles;previewPlayer=player||runtime.player;
   win = new BrowserWindow({...windowLayout.options(screen,'editor'),autoHideMenuBar:false,
-    title:'演出工作台 · Electron 原型', backgroundColor:'#202226', show:process.env.CREATOR_CONTROL_HIDDEN!=='1',
+    title:'演出工作台 · Electron 原型', backgroundColor:'#202226', show:false,
     webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:false,preload:path.join(__dirname,'preload.js')}});
   windowLayout.watch(win,screen);
   const command = name => {if(win && !win.isDestroyed() && rendererReady)win.webContents.send('app:menu',name);};
@@ -291,7 +324,6 @@ async function start() {
   if(process.env.CREATOR_TEST_INSTANCE) win.webContents.on('page-title-updated', event => {event.preventDefault();win.setTitle(process.env.CREATOR_TEST_TITLE || '演出工作台 · 工程测试');});
   win.webContents.setWindowOpenHandler(() => ({action:'deny'}));
   win.webContents.on('will-navigate', (event, url) => { if (sessionUrl && url !== sessionUrl) event.preventDefault(); });
-  win.webContents.once('did-finish-load', () => { rendererReady=true; });
   win.on('close', event => {
     if (closing) return;
     event.preventDefault();
@@ -301,12 +333,19 @@ async function start() {
   let url;
   try{url=await launchHost(win,bundles,player,process.argv.includes('--legacy-listen'),visual);}
   catch(error){
+    if (closing) return;
     const failedHost=host;
     if(failedHost&&failedHost.exitCode===null){await new Promise(resolve=>{let done=false;const finish=()=>{if(done)return;done=true;clearTimeout(timer);resolve();};failedHost.once('exit',finish);const timer=setTimeout(finish,10000);killHostTree();});if(failedHost.exitCode===null)throw Error('预览进程尚未退出：'+error.message);}
+    if (closing) return;
     assetCache.rejectVisual(error.message);previewCatalog=null;previewBundles=null;previewPlayer=null;
     await openAssetSetup('解包资源预览启动失败：'+error.message);return;
   }
-  if (!closing && !win.isDestroyed()) await win.loadURL(url);
+  if (closing || win.isDestroyed()) return;
+  await win.loadURL(url);
+  if (closing || win.isDestroyed()) return;
+  if (host.exitCode !== null || host.signalCode) throw Error('Unity 预览在工作台加载期间退出');
+  rendererReady = true;
+  finishStartupWindow();
   if(!process.env.CREATOR_TEST_INSTANCE&&!closing&&!win.isDestroyed()){
     await gameDialogs.promptOnStartup();
     try{await Promise.all([translation.ensureFile(),pronunciation.ensureFile()]);await require('./translation-startup').offer({translation,dialog,window:()=>win,openSettings:()=>command('editor-settings'),active:()=>!closing&&!win.isDestroyed()});}catch(error){dialog.showErrorBox('翻译设置',error.message);}
@@ -314,10 +353,24 @@ async function start() {
   if(controlToken){const raw=process.env.CREATOR_CONTROL_PORT||'0';if(!/^\d{1,5}$/.test(raw)||Number(raw)>65535)throw Error('控制端口无效');controlServer=require('./control-server').create({token:controlToken,dispatch:dispatchControl});const address=await controlServer.listen(Number(raw));process.stdout.write('CREATOR_CONTROL_READY '+JSON.stringify({host:'127.0.0.1',port:address.port})+'\n');}
 
 }
-app.whenReady().then(async()=>{await require('./bundled-resources').install(runtime.common,runtime.data(),writeGuard.assertWritable);await start();}).catch(async error => {
-  if(process.env.CREATOR_TEST_INSTANCE&&process.env.CREATOR_CONTROL_HIDDEN==='1')console.error('CREATOR_TEST_START_ERROR '+error.stack);
-  else dialog.showErrorBox('创作器启动失败', error.message);
-  closing=true; await shutdownHost(); app.quit();
+app.whenReady().then(async () => {
+  try {
+    if (!hiddenStartup) await openStartupWindow();
+    if (!closing) await require('./bundled-resources').install(runtime.common, runtime.data(), writeGuard.assertWritable);
+    if (!closing) await start();
+    // Only the splash defers shutdown until in-flight startup operations have settled.
+    if (!closing || !splash) return;
+  } catch (error) {
+    if (closing && !splash) return;
+    if (!closing) {
+      if (process.env.CREATOR_TEST_INSTANCE && hiddenStartup) console.error('CREATOR_TEST_START_ERROR ' + error.stack);
+      else dialog.showErrorBox('创作器启动失败', error.message);
+    }
+    closing = true;
+  }
+  if (splash) splash.destroy();
+  await shutdownHost();
+  app.quit();
 });
 app.on('window-all-closed', () => { if (!closing) { closing=true; shutdownHost().finally(() => app.quit()); } });
 

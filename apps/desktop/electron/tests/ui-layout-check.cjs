@@ -20,6 +20,11 @@ async function run(){
   win=new BrowserWindow({show:false,width:1100,height:800,webPreferences:{offscreen:true,preload,contextIsolation:false,nodeIntegration:false,backgroundThrottling:false}});
   win.webContents.debugger.attach('1.3');
   const errors=[];win.webContents.on('console-message',(_e,...args)=>{const message=typeof args[0]==='object'?args[0].message:args[1];if(String(message).includes('Uncaught'))errors.push(message);});
+  await win.loadFile(path.join(ui,'startup.html'));
+  await metrics(400,174,1.5);
+  assert.equal(await js('document.querySelector("[role=status]").innerText'),'正在启动演出工作台…');
+  assert.ok(await js('document.documentElement.scrollWidth===innerWidth && document.querySelector(".track").getBoundingClientRect().bottom<=innerHeight'));
+  results.push({page:'startup',w:400,h:174,dpr:1.5});
   await win.loadFile(path.join(ui,'asset-setup.html'));
   await js('refresh()');
   const matrix=[[800,500,1],[1024,600,1.25],[1280,720,1.5],[1920,1040,2],[2560,1380,1.5],[3840,2100,1]];
