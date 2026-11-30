@@ -39,16 +39,54 @@ const gameInventory=require('./game-inventory').create({dataRoot:pathForLibrary(
 const audioBuilder=require('./audio-catalog-builder').create({dataRoot:pathForLibrary(),assertWritable:writeGuard.assertWritable,python:process.env.CREATOR_PYTHON||(fs.existsSync(bundledPython)?bundledPython:'python'),onComplete:async catalog=>{if(closing)throw Error('工作台正在关闭');const next=require('./film-audio-catalog').create(catalog);if(!(await next.list()).length)throw Error('准备的音频清单为空');const dataRoot=await fs.promises.realpath(pathForLibrary()),allowed=path.join(dataRoot,'audio-catalogs')+path.sep;if(!catalog.toLowerCase().startsWith(allowed.toLowerCase()))throw Error('创作器数据目录已变化，无法保存音频清单');const config=path.join(dataRoot,'audio-catalog.json'),temp=config+'.'+require('node:crypto').randomUUID()+'.tmp';await writeGuard.assertWritable(dataRoot);await fs.promises.writeFile(temp,JSON.stringify({catalog}),{encoding:'utf8',flag:'wx'});try{if(closing)throw Error('工作台正在关闭');await fs.promises.rename(temp,config);}catch(error){await fs.promises.unlink(temp).catch(()=>{});throw error;}await filmAudioPreview.close();filmAudio=next;filmAudioPreview=require('./film-audio-preview').create({catalog:filmAudio});}});
 const costumeThumbnails=require('./costume-thumbnail').create({python:process.env.CREATOR_PYTHON||(fs.existsSync(bundledPython)?bundledPython:'python'),script:path.join(root,'costume_thumbnail.py')});
 const motionThumbnails=require('./motion-thumbnail').create({python:process.env.CREATOR_PYTHON||(fs.existsSync(bundledPython)?bundledPython:'python'),script:path.join(root,'motion_thumbnail.py'),root:pathForLibrary(),assertWritable:writeGuard.assertWritable});
-// The prototype saves projects to explicit files; each process gets its own browser cache.
-const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'creator-electron-'));
-app.setPath('userData', profileDir);
-app.setPath('sessionData', profileDir);
+// Instances sharing a library must use the workbench that holds its cache lease.
+const libraryKey = require('node:crypto').createHash('sha256').update(path.resolve(pathForLibrary()).toLowerCase()).digest('hex');
+const instanceDir = path.join(app.getPath('appData'), 'GakumasStoryStudio', 'instances', libraryKey);
+fs.mkdirSync(instanceDir, {recursive:true});
+app.setPath('userData', instanceDir);
+const primary = app.requestSingleInstanceLock({args:process.argv.slice(1)});
+if (primary) app.setPath('sessionData', fs.mkdtempSync(path.join(os.tmpdir(), 'creator-electron-')));
+else app.quit();
 let setupMode=false,setupReason='';
 let win, host, sessionUrl, closing = false, previewBundles=null, previewPlayer=null, pendingCostumeSave=null,previewCatalog=null;
 let currentProject = null, rendererReady = false, closePending = false;
 const hiddenStartup = process.env.CREATOR_CONTROL_HIDDEN === '1';
 let splash = null;
-const startupProject=require('./startup-project').create({args:process.argv,read:readProject,onAccept:project=>{currentProject=project;}});
+const projectLaunch = require('./startup-project');
+const projectRequest = args => projectLaunch.create({args,read:readProject,onAccept:project=>{currentProject=project;}});
+let startupProject = projectRequest(process.argv);
+const requestedProjects = [];
+let listeningForProjects = false;
+function deliverProject() {
+  if (!listeningForProjects || !requestedProjects.length || closing || !win || win.isDestroyed()) return;
+  listeningForProjects = false;
+  startupProject = projectRequest(requestedProjects.shift());
+  win.webContents.send('project:external-open');
+}
+app.on('second-instance', (_event, argv, _directory, data) => {
+  if (closing) return;
+  const target = splash || win;
+  if (!hiddenStartup && target && !target.isDestroyed()) {
+    if (target.isMinimized()) target.restore();
+    target.focus();
+  }
+  const args = data?.args || argv.slice(1);
+  try {
+    if (projectLaunch.projectFile(args)) {
+      requestedProjects.push(args);
+      deliverProject();
+    }
+  } catch (error) { dialog.showErrorBox('打开工程失败', error.message); }
+});
+function relaunchAfterSetup() {
+  if (requestedProjects.length) app.relaunch({args:requestedProjects.at(-1)});
+  else app.relaunch();
+}
+ipcMain.on('project:listen', event => {
+  if (!trustedEditor(event) || setupMode) return;
+  listeningForProjects = true;
+  deliverProject();
+});
 ipcMain.handle('project:startup',event=>{checkSender(event);return startupProject.take();});
 ipcMain.handle('project:startup-done',(event,applied)=>{checkSender(event);return startupProject.accept(applied);});
 const gameDialogs=require('./game-directory-dialogs').create({store:gameDirectory,dialog,window:()=>win});
@@ -106,6 +144,20 @@ const colorPicker=require('./color-picker').create({BrowserWindow,ipcMain,screen
 ipcMain.handle('colors:pick',(event,color)=>{checkSender(event);return colorPicker.pick(color);});
 ipcMain.handle('settings:files',event=>{checkSender(event);return settingsFiles.files();});
 ipcMain.handle('settings:open-file',(event,kind,reveal)=>{checkSender(event);return settingsFiles.open(kind,reveal);});
+ipcMain.handle('project:register-association', async event => {
+  checkSender(event);
+  if (setupMode || !app.isPackaged || path.basename(process.execPath).toLowerCase() !== 'gss.exe')
+    throw Error('请从便携版 GSS.exe 注册工程文件');
+  const python = path.join(runtime.root,'runtime','python','python.exe');
+  const script = path.join(__dirname,'register-project.py');
+  const run = require('node:util').promisify(require('node:child_process').execFile);
+  try { await run(python, ['-I','-X','utf8',script,process.execPath], {windowsHide:true,timeout:15000}); }
+  catch (error) { throw Error('注册 .gssproj 打开程序失败：' + (error.stderr?.trim() || error.message)); }
+});
+ipcMain.handle('project:default-apps', event => {
+  checkSender(event);
+  return shell.openExternal('ms-settings:defaultapps?registeredAppUser=Gakumas%20Story%20Studio');
+});
 ipcMain.handle('translation:read', event => {checkSender(event);return translation.read();});
 ipcMain.handle('translation:save', (event,settings) => {checkSender(event);return translation.save(settings);});
 ipcMain.handle('translation:run', (event,lines) => {checkSender(event);return translation.translate(lines);});
@@ -246,13 +298,13 @@ function launchHost(window, bundles, player, legacyListen, visual) {
 }
 
 ipcMain.handle('assets:setup-status',event=>{checkSender(event);if(!setupMode)throw Error('不是资源准备窗口');return setupReason;});
-ipcMain.handle('assets:setup-restart',async event=>{checkSender(event);if(!setupMode)throw Error('不是资源准备窗口');const info=await assetCache.info();if(wizard.busy()||assetCache.isBusy()||!info.visualNext)throw Error('请等待资源准备完成');closing=true;await shutdownHost();app.relaunch();app.quit();});
+ipcMain.handle('assets:setup-restart',async event=>{checkSender(event);if(!setupMode)throw Error('不是资源准备窗口');const info=await assetCache.info();if(wizard.busy()||assetCache.isBusy()||!info.visualNext)throw Error('请等待资源准备完成');closing=true;await shutdownHost();relaunchAfterSetup();app.quit();});
 
 ipcMain.handle('setup:info',event=>{checkSender(event);return wizard.info();});
 ipcMain.handle('setup:download',(event,ids,accepted)=>{checkSender(event);return wizard.start(ids,accepted);});
 ipcMain.handle('setup:cancel',event=>{checkSender(event);wizard.cancel();});
 ipcMain.handle('setup:finish',(event,engine)=>{checkSender(event);return wizard.finish(engine);});
-ipcMain.handle('setup:data',async event=>{checkSender(event);if(!setupMode)throw Error('请在初始化向导选择');const target=await wizard.chooseData();if(!target)return;const base=runtime.base;await writeGuard.assertWritable(base);await fs.promises.mkdir(base,{recursive:true});await fs.promises.writeFile(path.join(base,'location.json'),JSON.stringify({directory:target}));process.env.CREATOR_LIBRARY_DIR=target;closing=true;await shutdownHost();app.relaunch();app.quit();});
+ipcMain.handle('setup:data',async event=>{checkSender(event);if(!setupMode)throw Error('请在初始化向导选择');const target=await wizard.chooseData();if(!target)return;const base=runtime.base;await writeGuard.assertWritable(base);await fs.promises.mkdir(base,{recursive:true});await fs.promises.writeFile(path.join(base,'location.json'),JSON.stringify({directory:target}));process.env.CREATOR_LIBRARY_DIR=target;closing=true;await shutdownHost();relaunchAfterSetup();app.quit();});
 
 async function openStartupWindow() {
   splash = new BrowserWindow({
@@ -353,7 +405,7 @@ async function start() {
   if(controlToken){const raw=process.env.CREATOR_CONTROL_PORT||'0';if(!/^\d{1,5}$/.test(raw)||Number(raw)>65535)throw Error('控制端口无效');controlServer=require('./control-server').create({token:controlToken,dispatch:dispatchControl});const address=await controlServer.listen(Number(raw));process.stdout.write('CREATOR_CONTROL_READY '+JSON.stringify({host:'127.0.0.1',port:address.port})+'\n');}
 
 }
-app.whenReady().then(async () => {
+if (primary) app.whenReady().then(async () => {
   try {
     if (!hiddenStartup) await openStartupWindow();
     if (!closing) await require('./bundled-resources').install(runtime.common, runtime.data(), writeGuard.assertWritable);

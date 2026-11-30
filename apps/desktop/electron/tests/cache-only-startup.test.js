@@ -19,7 +19,7 @@ async function start(mode,{hidden=false}={}){
   }
   async loadURL(url){this.loaded=url;this.webContents.mainFrame.url=url;this.webContents.emit('did-finish-load');events.push('page loaded');}
  }
- const app={setPath(){},on(){},quit(){events.push('quit');},relaunch(){relaunches++;},whenReady:()=>({then(fn){finished=Promise.resolve().then(fn);return finished;}})};
+ const app={getPath:()=>path.resolve('fixture/profile'),setPath(){},requestSingleInstanceLock:()=>true,on(){},quit(){events.push('quit');},relaunch(){relaunches++;},whenReady:()=>({then(fn){finished=Promise.resolve().then(fn);return finished;}})};
  const electron={app,BrowserWindow:Window,Menu:{buildFromTemplate:x=>x},ipcMain:{handle:(n,f)=>handlers.set(n,f),on(){}},dialog:{showErrorBox:(title,message)=>{throw Error(title+': '+message);}},safeStorage:{}};
  const fakeRequire=name=>{
   if(name==='electron')return electron;
@@ -27,7 +27,7 @@ async function start(mode,{hidden=false}={}){
   if(name==='./window-layout')return {options:()=>({width:1000,height:780}),watch(){}};
   if(name==='./bundled-resources')return {install:async()=>{}};
   if(name==='./setup-wizard')return {create:()=>({read:async()=>({completed:mode!=='onboarding'}),busy:()=>false,cancel(){}})};
-  if(name==='node:fs')return {...fs,mkdtempSync:()=>path.resolve('fixture/profile'),existsSync:()=>false};
+  if(name==='node:fs')return {...fs,mkdirSync(){},mkdtempSync:()=>path.resolve('fixture/profile'),existsSync:()=>false};
   if(name==='node:child_process')return {spawn:(exe,args)=>{spawns.push({exe,args});const child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.exitCode=null;setImmediate(()=>{if(mode==='failed'){child.stderr.write('native startup failed');child.exitCode=1;child.emit('exit',1);}else{child.stdout.write('Editor: http://127.0.0.1:3210/token/ui/?embedded=1\n');}});return child;}};
   if(name==='./asset-cache')return {create:()=>cache};
   if(name.startsWith('./'))return {create:()=>service};

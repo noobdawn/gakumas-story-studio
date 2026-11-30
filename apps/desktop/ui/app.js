@@ -958,8 +958,27 @@
     const [settingResult,rulesResult]=await Promise.allSettled([Promise.resolve().then(()=>{if(!window.translationAPI?.read)throw Error('翻译设置不可用');return window.translationAPI.read();}),Promise.resolve().then(()=>{if(!window.voiceAPI?.pronunciationRead)throw Error('发音设置不可用');return window.voiceAPI.pronunciationRead();})]);
     let settings=settingResult.status==='fulfilled'?settingResult.value:{hasKey:false,prompt:''};let data=rulesResult.status==='fulfilled'?rulesResult.value:{rules:[],revision:null};
     if(rulesResult.status==='fulfilled')pronunciationRules=data.rules;renderInspector();
-    showModal(`<div class="settings-shell"><aside class="settings-sidebar"><h2>编辑器设置</h2><p>应用于此计算机上的全部工程</p><nav aria-label="编辑器设置分类"><button data-settings-nav="assets">资产</button><span class="settings-group-label">翻译</span><button data-settings-nav="connection">DeepSeek 与提示词</button><button data-settings-nav="pronunciation">发音替换</button></nav></aside><div class="settings-main"><div class="settings-top"><span>编辑器设置</span><button class="icon-button" data-close aria-label="关闭">×</button></div><div class="settings-content">${window.creatorAssetSettings.html}<section data-settings-page="connection"><div class="section-title">DeepSeek 连接与提示词</div><div class="field"><label for="translation-key">DeepSeek API Key</label><input type="password" autocomplete="off" class="input" id="translation-key" placeholder="${settings.keyStatus==='unavailable'?'已保存的密钥无法解密，请重新填写':settings.hasKey?'已保存；留空保留原密钥':'输入 API Key'}"></div><label class="dialogue-link"><input type="checkbox" id="translation-clear-key"> 删除已保存的密钥</label><div class="field"><label for="translation-prompt">翻译提示词（可加入角色口癖、称呼和术语）</label><textarea id="translation-prompt" maxlength="12000" rows="9">${esc(settings.prompt)}</textarea></div><p class="hint">密钥由系统加密保存在创作器数据目录，不保存在工程中。翻译时，剧本对白、说话人和本提示词会发送给 DeepSeek，可能产生 API 费用。</p><button class="add-component" id="translation-defaults">恢复随版本提供的提示词</button><p class="hint">恢复默认只修改当前输入，点击保存后生效。</p><p id="translation-settings-error" class="error"></p><button class="add-component" id="translation-settings-save">保存连接和提示词</button></section><section data-settings-page="pronunciation"><div class="section-title">发音替换</div><p class="hint">应用于 VOICEVOX 语音生成，不改变对白、字幕和已有音频；最长原词优先，英文不区分大小写。省略号在开头和结尾会移除，中间默认换为逗号；纯省略号保留为静默。已生成语音需重新生成。</p><div id="pronunciation-rows"></div><button class="add-component" id="pronunciation-add">＋ 添加替换词</button><button class="add-component" id="pronunciation-defaults">恢复默认词表</button><p id="pronunciation-error" class="error"></p><button class="add-component" id="pronunciation-save">保存发音替换词</button></section></div></div></div>`,'settings-modal editor-settings-modal');
+showModal(`<div class="settings-shell"><aside class="settings-sidebar"><h2>编辑器设置</h2><p>应用于此计算机上的全部工程</p><nav aria-label="编辑器设置分类"><button data-settings-nav="files">工程文件</button><button data-settings-nav="assets">资产</button><span class="settings-group-label">翻译</span><button data-settings-nav="connection">DeepSeek 与提示词</button><button data-settings-nav="pronunciation">发音替换</button></nav></aside><div class="settings-main"><div class="settings-top"><span>编辑器设置</span><button class="icon-button" data-close aria-label="关闭">×</button></div><div class="settings-content"><section data-settings-page="files">
+      <div class="section-title">工程文件关联</div>
+      <p class="hint">在资源管理器中双击 .gssproj 工程时，用当前这份 GSS 打开。</p>
+      <button class="add-component" id="register-project">注册为 .gssproj 打开程序</button>
+      <p class="hint" role="status" id="association-status"></p>
+      <button class="add-component" id="open-default-apps" hidden>打开 Windows 默认应用设置</button>
+    </section>${window.creatorAssetSettings.html}<section data-settings-page="connection"><div class="section-title">DeepSeek 连接与提示词</div><div class="field"><label for="translation-key">DeepSeek API Key</label><input type="password" autocomplete="off" class="input" id="translation-key" placeholder="${settings.keyStatus==='unavailable'?'已保存的密钥无法解密，请重新填写':settings.hasKey?'已保存；留空保留原密钥':'输入 API Key'}"></div><label class="dialogue-link"><input type="checkbox" id="translation-clear-key"> 删除已保存的密钥</label><div class="field"><label for="translation-prompt">翻译提示词（可加入角色口癖、称呼和术语）</label><textarea id="translation-prompt" maxlength="12000" rows="9">${esc(settings.prompt)}</textarea></div><p class="hint">密钥由系统加密保存在创作器数据目录，不保存在工程中。翻译时，剧本对白、说话人和本提示词会发送给 DeepSeek，可能产生 API 费用。</p><button class="add-component" id="translation-defaults">恢复随版本提供的提示词</button><p class="hint">恢复默认只修改当前输入，点击保存后生效。</p><p id="translation-settings-error" class="error"></p><button class="add-component" id="translation-settings-save">保存连接和提示词</button></section><section data-settings-page="pronunciation"><div class="section-title">发音替换</div><p class="hint">应用于 VOICEVOX 语音生成，不改变对白、字幕和已有音频；最长原词优先，英文不区分大小写。省略号在开头和结尾会移除，中间默认换为逗号；纯省略号保留为静默。已生成语音需重新生成。</p><div id="pronunciation-rows"></div><button class="add-component" id="pronunciation-add">＋ 添加替换词</button><button class="add-component" id="pronunciation-defaults">恢复默认词表</button><p id="pronunciation-error" class="error"></p><button class="add-component" id="pronunciation-save">保存发音替换词</button></section></div></div></div>`,'settings-modal editor-settings-modal');
     bindSettingsNavigation(settingResult.status==='fulfilled'?'connection':'assets');bindAssetSettings();
+    const associationStatus = $('#association-status'), defaultApps = $('#open-default-apps');
+    $('#register-project').onclick = async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      associationStatus.textContent = '正在注册…';
+      try {
+        await window.projectAPI.registerAssociation();
+        associationStatus.textContent = '已注册。如果双击时打开了其他程序，请在 Windows 默认应用中为 .gssproj 选择 Gakumas Story Studio。';
+        defaultApps.hidden = false;
+      } catch (error) { associationStatus.textContent = error.message; }
+      finally { button.disabled = false; }
+    };
+    defaultApps.onclick = () => window.projectAPI.openDefaultApps().catch(error => { associationStatus.textContent = error.message; });
     if(settingResult.status!=='fulfilled'){$('#translation-settings-error').textContent='翻译设置读取失败：'+settingResult.reason.message;$('#modal [data-settings-page=connection]').querySelectorAll('input,textarea,button').forEach(el=>el.disabled=true);}
     if(rulesResult.status!=='fulfilled'){$('#pronunciation-error').textContent='发音设置读取失败：'+rulesResult.reason.message;for(const selector of ['#pronunciation-add','#pronunciation-defaults','#pronunciation-save'])$(selector).disabled=true;}
     $('#translation-defaults').onclick=()=>{$('#translation-prompt').value=settings.defaultPrompt;};
@@ -2257,24 +2276,50 @@
     $('#save-project').onclick=()=>{try{localStorage.setItem('creator-bridge-prototype-v1',JSON.stringify(state));notify('已保存到当前浏览器');}catch(e){notify('浏览器无法保存本地数据');}};
     $('#export-project').onclick=()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='演出原型-工程.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('已导出演示工程 JSON');};
   }
+  async function applyRequestedProject(){
+    const before=state, saved=fingerprint();
+    const result=await window.projectAPI.startup();
+    if(!result)return;
+    try{
+      if(state!==before||fingerprint()!==saved){
+        await window.projectAPI.startupDone(false);
+        notify('已保留当前编辑，请重新打开工程');
+        return;
+      }
+      closeModal();
+      const layout=result.document.uiLayout;
+      if(layout)window.CreatorPanelLayout?.apply(layout);
+      applyProject(result.document.state,result.name,layout,result.document);
+      await window.projectAPI.startupDone(true);
+      notify('工程已打开');
+    }catch(error){await window.projectAPI.startupDone(false);throw error;}
+  }
   async function openStartupProject(){
     if(!desktop||!window.projectAPI.startup)return;
     const initialState=state,initialFingerprint=fingerprint();
     await Promise.all([filmMotionReady,faceMotionReady,costumeReady,uiReady]);
     if(document.readyState==='loading')await new Promise(resolve=>window.addEventListener('DOMContentLoaded',resolve,{once:true}));
     if(state!==initialState||fingerprint()!==initialFingerprint){notify('已保留当前编辑，未自动载入启动工程');return;}
-    await projectAction(async()=>{
-      const result=await window.projectAPI.startup();if(!result)return;
-      if(state!==initialState||fingerprint()!==initialFingerprint){await window.projectAPI.startupDone(false);notify('已保留当前编辑，未自动载入启动工程');return;}
-      try{const layout=result.document.uiLayout;if(layout)window.CreatorPanelLayout?.apply(layout);applyProject(result.document.state,result.name,layout,result.document);await window.projectAPI.startupDone(true);notify('启动工程已自动打开');}
-      catch(error){await window.projectAPI.startupDone(false);throw error;}
-    });
+    await projectAction(applyRequestedProject);
   }
+  if(desktop)window.projectAPI.onExternalOpen?.(async()=>{
+    try {
+      if(projectBusy||exporting||translationCooking||timelineEditBusy){
+        notify('工作台正忙，请在当前操作完成后再次打开工程');
+        return;
+      }
+      await projectAction(async()=>{
+        if(await mayLeave())await applyRequestedProject();
+      });
+    } finally {
+      window.projectAPI.listenForProjects();
+    }
+  });
   storyUI=CreatorStoryEditor({state:()=>state,getClip,esc,id,modal:showModal,close:closeModal,transact:storyTransaction,remove:removeStoryUnit,addDialogue:openDialogueModal,retryPending:applyPendingVoices,select:key=>{closeModal();selectedAsset=null;setBottomTab('timeline');setTimelineSelection([key]);window.CreatorPanelLayout?.activate('inspector');}});
   storyVoice=CreatorStoryVoice({state:()=>state,asset:assetById,url:mediaUrl,id,supported:o=>supportedActor(o)&&shapeForActor(o,'asset-local-mouth'),shape:(o,name)=>shapeForActor(o,faceIdForName(name)),commit:commitStoryVoice,retain:retainStoryVoice});
   $('#story-manage').onclick=()=>{commitInspectorInput();setPlaying(false);storyUI.manage();};
   render();resizeTimeline();updateHistoryButtons();savedFingerprint=fingerprint();updateProjectLabel();
   if(desktop){loadShared();loadOriginalLoopCatalog();loadVoiceLibrary();loadPronunciation();filmMotionReady=loadFilmMotions();faceMotionReady=Promise.all([loadFaceMotions(),loadTalkProfiles().catch(e=>notify(e.message))]);costumeReady=loadCostumes();for(const a of state.assets)loadAssetPreview(a);if(assetFeatures){window.assetAPI.thumbnails().then(saved=>{Object.assign(assetThumbs,saved);renderAssetBrowser();if(!saved['asset-actor-1'])setTimeout(()=>bakeThumbnail(assetById('asset-actor-1')),1000);if(performance&&!saved['scene-'+state.sceneId])setTimeout(()=>bakeThumbnail(assetById('scene-'+state.sceneId)),1800);}).catch(e=>notify('缩略图缓存读取失败：'+e.message));}}
-  openStartupProject().catch(projectError);
+  openStartupProject().catch(projectError).finally(()=>window.projectAPI?.listenForProjects?.());
 })();
 

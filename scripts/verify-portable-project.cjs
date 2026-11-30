@@ -82,7 +82,7 @@ async function verify(build,cache,game) {
     await fs.mkdir(data,{recursive:true});
     const original=JSON.parse(await fs.readFile(path.join(A,'project.json'),'utf8'));
     const voice=original.state.dialogues[0].voice, ids=original.state.tracks.map(t=>t.id);
-    const file=path.join(B,'开场.gssproj'), edited=path.join(B,'工作台修改.gssproj');
+    const file=path.join(B,'开场 & 序章.gssproj'), edited=path.join(B,'工作台修改.gssproj');
     tool('pack',path.join(A,'project.json'),file,'--data',path.join(A,'data'));tool('validate',file);
     assert.equal(path.dirname(A),fixture);
     await fs.rm(A,{recursive:true});
@@ -94,7 +94,16 @@ async function verify(build,cache,game) {
       assert.equal((await cmd('dialogue.lipSyncStatus',{clipId:'mouth'})).outdated,false);
       const seek=await cmd('preview.seek',{time:.25});assert.ok(seek.applied);assert.ok(seek.snapshot.actorInstances.some(a=>a.gaze?.length));
       const playing=await playback(debug,voice);
-      await cmd('object.setTransform',{objectId:'cam',fov:41});await cmd('project.saveNew',{path:edited});return playing;
+      await cmd('object.setTransform',{objectId:'cam',fov:41});await cmd('project.saveNew',{path:edited});
+      // Launch the associated command while the original workbench owns the cache.
+      execFileSync(path.join(build,'GSS.exe'),['--project',file],{windowsHide:true,timeout:20000,
+        env:{...process.env,CREATOR_LIBRARY_DIR:data,CREATOR_CONTROL_HIDDEN:'1',CREATOR_TEST_INSTANCE:'1'}});
+      for(let i=0;i<100;i++){
+        const state=await cmd('state.get').catch(error=>{if(!error.message.includes('工作台正忙'))throw error;});
+        if(state?.document.state.objects.find(o=>o.id==='cam').fov===original.state.objects.find(o=>o.id==='cam').fov)return playing;
+        await wait(200);
+      }
+      throw Error('已打开的工作台没有接收文件关联启动请求');
     });
     const video=path.join(B,'short.mp4');
     await session(build,data,edited,async(cmd,debug,doc)=>{
