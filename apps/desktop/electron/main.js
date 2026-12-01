@@ -326,6 +326,12 @@ async function openStartupWindow() {
 
 function finishStartupWindow() {
   if (closing) return;
+  if (win.getOpacity() === 0) {
+    win.setFocusable(true);
+    win.setIgnoreMouseEvents(false);
+    win.setSkipTaskbar(false);
+    win.setOpacity(1);
+  }
   if (!hiddenStartup) win.show();
   if (splash) {
     splash.destroy();
@@ -383,6 +389,15 @@ async function start() {
     if(!closePending) { closePending=true; win.webContents.send('project:request-close'); }
   });
   let url;
+  // Unity sizes its D3D11 swap chain on startup only if its parent HWND is shown.
+  // Keep the splash interactive while the preview initializes in a transparent window.
+  if (!hiddenStartup) {
+    win.setOpacity(0);
+    win.setFocusable(false);
+    win.setSkipTaskbar(true);
+    win.setIgnoreMouseEvents(true);
+    win.showInactive();
+  }
   try{url=await launchHost(win,bundles,player,process.argv.includes('--legacy-listen'),visual);}
   catch(error){
     if (closing) return;

@@ -10,6 +10,14 @@ async function start(mode,{hidden=false}={}){
  class Window extends EventEmitter{
   constructor(options){super();this.options=options;this.kind=options.frame===false?'splash':'destination';windows.push(this);this.webContents=new EventEmitter();this.webContents.mainFrame={url:''};this.webContents.setWindowOpenHandler=()=>{};this.webContents.send=()=>{};}
   setMenu(menu){this.menu=menu;}setMenuBarVisibility(){}isDestroyed(){return Boolean(this.destroyed);}getNativeWindowHandle(){return Buffer.alloc(8);}
+  setOpacity(value){this.opacity=value;}getOpacity(){return this.opacity??1;}
+  setIgnoreMouseEvents(value){this.ignoreMouse=value;}
+  setFocusable(value){this.options.focusable=value;}setSkipTaskbar(value){this.options.skipTaskbar=value;}
+  showInactive(){
+   assert.equal(this.getOpacity(),0);assert.equal(this.ignoreMouse,true);
+   assert.equal(this.options.focusable,false);assert.equal(this.options.skipTaskbar,true);
+   events.push('map transparent parent');
+  }
   show(){events.push('show '+this.kind);}
   hide(){events.push('hide '+this.kind);}
   destroy(){this.destroyed=true;events.push('destroy '+this.kind);}
@@ -41,7 +49,12 @@ async function start(mode,{hidden=false}={}){
  assert.ok(windows.every(w=>w.options.show===false));
  if(!hidden&&mode!=='cancel'){
   assert.equal(windows[0].menu,null);
-  assert.deepEqual(events,['show splash','page loaded','show destination','destroy splash']);
+  const mapped=mode==='valid'||mode==='failed'?['map transparent parent']:[];
+  assert.deepEqual(events,['show splash',...mapped,'page loaded','show destination','destroy splash']);
+  if(mapped.length){
+   assert.equal(destination.getOpacity(),1);assert.equal(destination.ignoreMouse,false);
+   assert.equal(destination.options.focusable,true);assert.equal(destination.options.skipTaskbar,false);
+  }
  }
  return {handlers,destination,windows,events,spawns,event:{sender,senderFrame:sender?.mainFrame},relaunches};
 }
