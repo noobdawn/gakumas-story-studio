@@ -22,7 +22,7 @@
   "hkne": {"colors": ["#0db384", "#c1ff9a", "#ffffff"], "names": ["氷渡香名江", "冰渡香名江", "香名江"]},
   "user": {"colors": ["#988d83", "#988d83", "#ffffff"], "names": ["ユーザー", "制作人", "製作人", "プロデューサー", "Producer", "P", "{user}"]},
   "other": {"colors": ["#988d83", "#988d83", "#ffffff"], "names": ["その他", "其他"]},
-  "krnh": {"uses": "gkgt", "names": ["賀陽燐羽", "贺阳燐羽", "燐羽", "りんは", "Rinha", "贺阳磷羽", "磷羽"]},
+  "krnh": {"colors": ["#766083", "#91bccd", "#ffffff"], "names": ["賀陽燐羽", "贺阳燐羽", "燐羽", "りんは", "Rinha", "贺阳磷羽", "磷羽"]},
   "andk": {"uses": "gkgt", "names": ["蓝井抚子", "抚子", "藍井撫子", "撫子"]},
   "sson": {"uses": "gkgt", "names": ["白草四音", "四音"]},
   "sgka": {"uses": "gkgt", "names": ["白草月花", "月花"]},

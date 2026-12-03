@@ -72,7 +72,7 @@ class ExportTest(unittest.TestCase):
         finally:job.cancel()
         self.assertTrue((self.dir/'result.mp4').is_file())
     def test_automatic_game_palettes_for_legacy_captions(self):
-        for speaker,expected in [('燐羽',['#535365','#535365','#ffffff']),('筱泽广',['#00bed8','#577dff','#ffffff']),
+        for speaker,expected in [('燐羽',['#766083','#91bccd','#ffffff']),('四音',['#535365','#535365','#ffffff']),('筱泽广',['#00bed8','#577dff','#ffffff']),
                                  ('藤田 ことね',['#f8d721','#ffb5da','#333333']),('未知说话人',['#988d83','#988d83','#ffffff'])]:
             self.assertEqual(default_dialogue_colors(speaker),expected)
     def test_game_style_uses_external_images_and_exports(self):
