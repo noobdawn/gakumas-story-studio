@@ -75,6 +75,17 @@ class ExportTest(unittest.TestCase):
         for speaker,expected in [('燐羽',['#766083','#91bccd','#ffffff']),('四音',['#535365','#535365','#ffffff']),('筱泽广',['#00bed8','#577dff','#ffffff']),
                                  ('藤田 ことね',['#f8d721','#ffb5da','#333333']),('未知说话人',['#988d83','#988d83','#ffffff'])]:
             self.assertEqual(default_dialogue_colors(speaker),expected)
+    def test_bundled_font_for_legacy_subtitles(self):
+        config=self.config()
+        config['captions'][0].update(subtitleFont='wenkai',uiStyle='subtitle',text='手毬')
+        job=VideoExport(config,self.dir,self.dir)
+        try:
+            self.assertTrue((Path(job.font_directory.name)/'LXGWWenKai-Regular.ttf').is_file())
+            self.assertIn(r'{\fnLXGW WenKai}Test\N手毬',(self.dir/'captions.ass').read_text('utf-8-sig'))
+            for _ in range(job.frames):job.write(png16())
+            job.finish()
+        finally:job.cancel()
+        self.assertTrue((self.dir/'result.mp4').is_file())
     def test_game_style_uses_external_images_and_exports(self):
         assets=self.dir/'dialogue-assets';assets.mkdir()
         for name,w,h in [('message_bg.png',81,81),('frame_message_bg.png',81,81),('name_bg.png',66,64)]: (assets/name).write_bytes(solid_png(w,h))

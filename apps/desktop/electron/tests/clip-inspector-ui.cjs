@@ -225,6 +225,9 @@ module.exports=async function(win,ui,temp) {
   body.layerRole='overlay';await load(overlay,'motion');
   for(const selector of ['#layer-blend','#layer-scope','#layer-weight'])assert.ok(await js(`!!q('${selector}')`));
   await check('subtitle',['#dialogue-speaker-edit','#dialogue-ui-style','#dialogue-edit','[data-dialogue-layout="x"]']);
+  await set('#subtitle-font','wenkai');
+  assert.equal((await snapshot()).state.dialogues[0].subtitleFont,'wenkai');
+  await js("command('history.undo')");assert.equal((await snapshot()).state.dialogues[0].subtitleFont,undefined);
   const batch=structuredClone(fixture),subs=batch.state.tracks.find(t=>t.type==='dialogue');
   Object.assign(subs.clips[0],{groupId:'visuals',dialogueLayout:{x:.08}});
   subs.clips.push({...subs.clips[0],id:'subtitle-2',start:12,dialogueLayout:{scale:1.6,y:.15}});
@@ -265,6 +268,18 @@ module.exports=async function(win,ui,temp) {
   assert.equal(clip(faded,'subtitle').compositionLayout.opacity,.5);
   assert.equal(clip(faded,'picture-clip').compositionLayout.opacity,.5);
   store.validate(faded);
+  const fonts=structuredClone(batch);
+  fonts.state.tracks=fonts.state.tracks.filter(t=>t.id!=='locked-subs');
+  fonts.state.dialogues.push({...fonts.state.dialogues[0],id:'second-line',subtitleFont:'noto-serif'});
+  clip(fonts,'subtitle-2').dialogue='second-line';
+  await load(fonts,null);await click('#select-all-dialogue');
+  assert.equal(await js("q('#batch-subtitle-font').value"),'');
+  await set('#batch-subtitle-font','noto-sans');
+  const fontDoc=await snapshot();
+  assert.ok(fontDoc.state.dialogues.every(d=>d.subtitleFont==='noto-sans'));
+  store.validate(fontDoc);
+  await js("command('history.undo')");
+  assert.deepEqual((await snapshot()).state.dialogues.map(d=>d.subtitleFont||'default'),['default','noto-serif']);
   const mediaBatch=structuredClone(fixture),mediaTrack=mediaBatch.state.tracks.find(t=>t.type==='media');
   mediaBatch.state.clipGroups=[{id:'pictures',name:'画面'}];
   mediaTrack.clips[0].groupId='pictures';

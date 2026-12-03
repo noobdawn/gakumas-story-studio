@@ -11,6 +11,7 @@ const originalLoop=require('./original-loop');
 const layoutSchema=require('../ui/layout-schema');
 const animationLayers=require('../ui/animation-layers');
 const renderSettings=require('../ui/render-settings');
+const {subtitleFonts}=require('../ui/clip-properties');
 const characterColors=require('../ui/character-colors');
 const FORMAT = 'gakumas-creator-project';
 const MAX_BYTES = 32 * 1024 * 1024;
@@ -70,6 +71,7 @@ function validate(doc) {
     requireValid(obj(d)&&text(d.id)&&!dialogueIds.has(d.id)&&text(d.speaker)&&text(d.text)&&text(d.voice)&&typeof d.linked==='boolean', '对话');
     if(d.voiceSource!==undefined&&d.voiceSource!==null){const v=d.voiceSource;requireValid(obj(v)&&text(v.id)&&text(v.name)&&text(v.styleName)&&text(v.model)&&text(v.modelId)&&text(v.version)&&((v.provider==='voicevox'&&/^voicevox:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.id)&&Number.isSafeInteger(v.styleId)&&v.styleId>=0)||(v.provider==='sovits'&&/^sovits:[a-z0-9_-]+$/i.test(v.id)&&text(v.styleId)&&v.styleId.length>0)),'合成音源');}
     if(d.uiStyle!==undefined)requireValid(['box','subtitle','game'].includes(d.uiStyle),'对话 UI');
+    if(d.subtitleFont!==undefined)requireValid(typeof d.subtitleFont==='string'&&Object.hasOwn(subtitleFonts,d.subtitleFont),'字幕字体');
     if(d.nameColor!==undefined||d.nameColorEnd!==undefined)requireValid(typeof d.nameColor==='string'&&/^#[0-9a-f]{6}$/i.test(d.nameColor)&&typeof d.nameColorEnd==='string'&&/^#[0-9a-f]{6}$/i.test(d.nameColorEnd),'对白姓名条颜色');
     if(d.typewriter!==undefined)requireValid(typeof d.typewriter==='boolean','逐字显示');
     if(d.revealRate!==undefined)requireValid(finite(d.revealRate)&&d.revealRate>=1&&d.revealRate<=60,'逐字显示速度');

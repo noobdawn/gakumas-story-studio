@@ -21,6 +21,31 @@ UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 MAX_AUDIO_CLIPS = 10000
 AUDIO_BATCH_INPUTS = 32
 
+# Stable project IDs, libass family names and files shipped by the Player.
+SUBTITLE_FONTS = {
+    'noto-sans': ('Noto Sans CJK SC','NotoSansCJKsc-Regular.otf'),
+    'noto-serif': ('Noto Serif CJK SC','NotoSerifCJKsc-Regular.otf'),
+    'wenkai': ('LXGW WenKai','LXGWWenKai-Regular.ttf'),
+}
+
+def prepare_subtitle_fonts(captions, directory):
+    ids={cue.get('subtitleFont','default') for cue in captions}-{'default'}
+    if not ids:return None
+    if ids-SUBTITLE_FONTS.keys():raise ValueError('不支持的字幕字体')
+    source=runtime_paths.ROOT/'resources/dialogue-fonts'
+    if not source.is_dir():source=runtime_paths.ROOT/'unity/CreatorPlayer/Assets/Resources/DialogueFonts'
+    temp=tempfile.TemporaryDirectory(prefix='subtitle-fonts-',dir=directory)
+    try:
+        for key in ids:
+            filename=SUBTITLE_FONTS[key][1]
+            target=Path(temp.name)/filename
+            try:os.link(source/filename,target)
+            except OSError:shutil.copyfile(source/filename,target)
+    except Exception:
+        temp.cleanup()
+        raise
+    return temp
+
 @lru_cache(maxsize=1)
 def dialogue_palettes():
     entries=json.loads((runtime_paths.UI/'dialogue-palette.json').read_text('utf8'))
@@ -213,7 +238,7 @@ def sliced_png(ffmpeg, source, destination, width, height, borders, scale, gradi
 
 class VideoExport:
     def __init__(self, config, root, directory, dialogue_assets=None, *, gpu_input=None):
-        self.directory=Path(directory); self.root=Path(root).resolve(); self.proc=None; self.log=None; self.output=None; self.temp=None; self.audio_directory=None
+        self.directory=Path(directory); self.root=Path(root).resolve(); self.proc=None; self.log=None; self.output=None; self.temp=None; self.font_directory=None; self.audio_directory=None
         self.gpu_input=None;self.gpu_sidecar=None;self.gpu_completed=0
         self.native_post=config.get('nativePostEffects',False) is True
         self.native_ui=config.get('nativeUI',False) is True;self.ui_frames=[];self.ui_files={}
@@ -320,8 +345,12 @@ class VideoExport:
                 subtitle=f'Style: Subtitle,Microsoft YaHei,{max(16,round(self.height*.033))},&H00FFFFFF,&H000000FF,&H00000000,&H99000000,0,0,0,0,100,100,0,0,1,2,0,2,{round(self.width*.09)},{round(self.width*.09)},{round(self.height*.06)},1'
                 game_style=f'Style: Game,Microsoft YaHei,{max(14,round(self.height*.045))},&H00333333,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1'
                 ass='[Script Info]\nScriptType: v4.00+\nPlayResX: '+str(self.width)+'\nPlayResY: '+str(self.height)+'\nWrapStyle: 0\n\n[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\n'+style+'\n'+subtitle+'\n'+game_style+'\n\n[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n'
+                self.font_directory=prepare_subtitle_fonts(captions,self.directory)
+                fonts_option=':fontsdir='+Path(self.font_directory.name).name if self.font_directory else ''
                 events=0
                 for cue in captions:
+                    font=SUBTITLE_FONTS.get(cue.get('subtitleFont'))
+                    font_tag=r'{\fn'+font[0]+'}' if font else ''
                     start=number(cue.get('start'),0,self.duration); end=number(cue.get('end'),0,3600)
                     if end<=start: continue
                     speaker=ass_text(cue.get('speaker',''));text=cue.get('text','');ass_text(text)
@@ -340,12 +369,12 @@ class VideoExport:
                         if mode=='game':
                             default_ink=default_dialogue_colors(cue.get('speaker',''))[2]
                             ink=color(cue.get('nameTextColor',default_ink));ink_bgr=''.join(f'{v:02X}' for v in reversed(ink))
-                            content='{\\an7\\pos(%d,%d)\\b1\\c&H%s&}'%(round(self.width*.105),round(self.height*.635),ink_bgr)+speaker+'\n'+f'Dialogue: 0,{ass_time(a)},{ass_time(b)},Game,,0,0,0,,'+'{\\an7\\pos(%d,%d)}'%(round(self.width*.12),round(self.height*.725))+ass_text(visible)
-                        else:content=speaker+r'\N'+ass_text(visible)
+                            content='{\\an7\\pos(%d,%d)\\b1\\c&H%s&}'%(round(self.width*.105),round(self.height*.635),ink_bgr)+font_tag+speaker+'\n'+f'Dialogue: 0,{ass_time(a)},{ass_time(b)},Game,,0,0,0,,'+'{\\an7\\pos(%d,%d)}'%(round(self.width*.12),round(self.height*.725))+font_tag+ass_text(visible)
+                        else:content=font_tag+speaker+r'\N'+ass_text(visible)
                         ass+=f'Dialogue: 0,{ass_time(a)},{ass_time(b)},{style_name},,0,0,0,,{content}\n'
                 ass+=ui_events
                 (self.directory/'captions.ass').write_text(ass,encoding='utf-8-sig')
-                filters.append(f'[{video_label}]ass=captions.ass[v]');args+=['-map','[v]']
+                filters.append(f'[{video_label}]ass=captions.ass{fonts_option}[v]');args+=['-map','[v]']
             else: args+=['-map','0:v:0']
             if audio_labels:
                 trim=(f'atrim=start={self.start_frame/self.fps:.9f}:end={self.end_frame/self.fps:.9f},asetpts=N/SR/TB' if config.get('diagnosticRange') is not None else f'atrim=duration={self.frames/self.fps:.9f}')
@@ -419,6 +448,7 @@ class VideoExport:
             self.temp.unlink();self.temp=None
         else:
             os.replace(self.temp,self.output);self.temp=None
+        if self.font_directory:self.font_directory.cleanup();self.font_directory=None
         if self.audio_directory:self.audio_directory.cleanup();self.audio_directory=None
         self.clean_gpu_files()
     def finish_ui(self):
@@ -448,6 +478,7 @@ class VideoExport:
         if self.temp:
             try:self.temp.unlink(missing_ok=True)
             except OSError:pass
+        if self.font_directory:self.font_directory.cleanup();self.font_directory=None
         if self.audio_directory:self.audio_directory.cleanup();self.audio_directory=None
         self.clean_gpu_files()
     def clean_gpu_files(self):
