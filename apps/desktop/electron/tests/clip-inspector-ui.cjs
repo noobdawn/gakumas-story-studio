@@ -129,6 +129,9 @@ module.exports=async function(win,ui,temp) {
   const before=await snapshot(), old=clip(before,'face');
   await click('#clip-expression-replace');
   await js("q('#expression-picker-search').value='fixture_frown';q('#expression-picker-search').oninput();q('[data-expression-pick]').click()");
+  assert.ok(await js("q('#overlay').classList.contains('hidden') && !!q('.actor-source-picker')"));
+  await js("new Promise((resolve,reject)=>{let n=0;const poll=()=>{if(lastPacket.actorInstances?.[0].faceShapes?.some(s=>s.name==='b_brow.brow_001'&&s.weight===1))return resolve();if(++n>150)return reject(Error('未收到候选表情'));setTimeout(poll,20);};poll();})");
+  assert.equal((await snapshot()).state.current,before.state.current);
   await click('#expression-picker-cancel');
   assert.deepEqual(clip(await snapshot(),'face'),old);
   await click('#clip-expression-replace');
@@ -179,8 +182,9 @@ module.exports=async function(win,ui,temp) {
   await click('[data-track-lock="track-face"]');await click('#clip-expression-replace');
   await click('[data-expression-pick="asset-face-motion-fixture_unusable_f"]');await apply('expression');
   assert.ok(await js("q('#expression-picker-error').textContent.length"));
-  await click('[data-expression-pick="asset-face-decal.Pale"]');await load(fixture,'face');await apply('expression');
-  assert.match(await js("q('#expression-picker-error').textContent"),/工程或片段/);await click('#expression-picker-cancel');
+  await click('[data-expression-pick="asset-face-decal.Pale"]');await load(fixture,'face');
+  assert.equal(await js("q('.actor-source-picker')===null"),true);
+  assert.equal(clip(await snapshot(),'face').assetId,clip(fixture,'face').assetId);
   const missing=structuredClone(fixture);clip(missing,'face').assetId='missing-face';
   await load(missing,'face');assert.match(await js("q('.clip-motion-source').textContent"),/missing-face/);
   await click('#clip-expression-replace');await set('#expression-picker-kind','effect');await click('[data-expression-pick="asset-face-decal.Pale"]');await apply('expression');

@@ -171,7 +171,7 @@
     const distance=Math.hypot(...toward),fraction=distance?Math.min(.5,.5/distance):0;
     return eye.map((n,i)=>Math.round(Math.max(-10000,Math.min(10000,n+toward[i]*fraction))*10000)/10000);
   }
-  const layerUI=CreatorAnimationLayerUI({gazePoint,picking:id=>gazePickId===id,pick:toggleGazePick,state:()=>state,id,esc,assets:()=>allAssets(),name:key=>assetDisplay(assetById(key)||motionDefinition(key)||faceMotionById(key)||faceShapeDefinition(key)||{source:'素材缺失：'+key}),motion:motionDefinition,face:faceMotionById,shape:faceShapeDefinition,layered:animationLayersSupported,actorSupported:supportedActor,prepare:prepareFaceMotion,supports:(o,name)=>!!shapeForActor(o,faceIdForName(name)),remember,render,notify:message=>notify(message),showModal,closeModal,manageResident,revealClip:revealExpressionClip,fps:()=>fps,duration:()=>duration,selectClip:key=>{state.selected=null;state.selectedClip=key;selectedAsset=null;}});
+  const layerUI=CreatorAnimationLayerUI({audition:(t,c)=>auditions.open(t,c),gazePoint,picking:id=>gazePickId===id,pick:toggleGazePick,state:()=>state,id,esc,assets:()=>allAssets(),name:key=>assetDisplay(assetById(key)||motionDefinition(key)||faceMotionById(key)||faceShapeDefinition(key)||{source:'素材缺失：'+key}),motion:motionDefinition,face:faceMotionById,shape:faceShapeDefinition,layered:animationLayersSupported,actorSupported:supportedActor,prepare:prepareFaceMotion,supports:(o,name)=>!!shapeForActor(o,faceIdForName(name)),remember,render,notify:message=>notify(message),showModal,closeModal,manageResident,revealClip:revealExpressionClip,fps:()=>fps,duration:()=>duration,selectClip:key=>{state.selected=null;state.selectedClip=key;selectedAsset=null;}});
   const layerFacePending=new Map(),layerFaceErrors=new Map();
   function bodyFaceFor(actor,time=state.current){
     const action=actionFor(actor,time),motion=action?motionDefinition(action.assetId):idleDefinition(actor),pair=matchingFaceMotion(motion);if(!pair)return null;
@@ -286,10 +286,23 @@
     const total=segments[0].sourceLength;let end=0;for(const segment of segments){if(Math.abs(segment.sourceLength-total)>1e-4||Math.abs(segment.sourceOffset-end)>1e-4)return null;end=segment.sourceOffset+segment.length;}
     return Math.abs(end-total)<=.001?{segments,length:total}:null;
   }
+  const faceChannelReads=new WeakMap();
   async function prepareFaceMotion(target,assetId,start){
     const asset=faceMotionDefinitions.find(a=>a.id===assetId);if(!asset||!target||!supportedActor(target))throw Error('角色或面部动画不可用');
     const initialState=state,projectId=state.projectId,targetId=target.id;
-    if(!asset.channels){const prefix=location.pathname.split('/')[1],response=await fetch('/'+prefix+'/face-motion/'+asset.id);if(!response.ok)throw Error('面部动画曲线不可读取');const row=await response.json();if(row.id!==asset.id||row.name!==asset.source||row.length!==asset.length)throw Error('面部动画数据与清单不一致');asset.channels=validateFaceChannels(row.channels,row.length);}
+    if(!asset.channels){
+      if(!faceChannelReads.has(asset)){
+        const url='/'+location.pathname.split('/')[1]+'/face-motion/'+asset.id;
+        const read=fetch(url).then(async response=>{
+          if(!response.ok)throw Error('面部动画曲线不可读取');
+          const row=await response.json();
+          if(row.id!==asset.id||row.name!==asset.source||row.length!==asset.length)throw Error('面部动画数据与清单不一致');
+          asset.channels=validateFaceChannels(row.channels,row.length);
+        }).finally(()=>faceChannelReads.delete(asset));
+        faceChannelReads.set(asset,read);
+      }
+      await faceChannelReads.get(asset);
+    }
     return {initialState,projectId,targetId,asset};
   }
   function planFaceMotion(prepared,start,allowEmpty=false){
@@ -468,9 +481,20 @@
     }
     return snapshot;
   }
+  const auditions=CreatorActorAudition({
+    state:()=>state,playing:()=>playing,play:setPlaying,motion:motionDefinition,face:faceMotionById,shape:faceShapeDefinition,
+    prepare:prepareFaceMotion,supports:(o,name)=>!!shapeForActor(o,faceIdForName(name)),character:actorCode,
+    idle:()=>defaultIdleDefinition()?.motionId||'',
+    costume:o=>costumeSupported&&costumeDefinitions.some(x=>x.id===o.costumeAssetId&&x.playerAvailable)?o.costumeAssetId:'',
+    settings:()=>({renderSettings:CreatorRenderSettings.normalize(state.globalSettings.render),
+      ...CreatorRenderSettings.physicsPacket(state.globalSettings,physicsAvailable,physicsModesSupported),
+      hasOutlineSettings:true,outlineWidth:state.globalSettings.outlineEnabled?state.globalSettings.outlineWidth:0}),
+    busy:()=>bridgeBusy||exporting,clearPending:()=>{bridgePending=null;bridgeLast='';},
+    send:queuePlayer,restore:()=>{bridgePending=null;bridgeLast='';queueMicrotask(syncPlayer);}
+  });
   let cacheBars='',cachePointer=false;
   const cacheAvailable=new URLSearchParams(location.search).get('shotCache')==='1';
-  const idleBlocked=()=>playing||exporting||translationCooking||projectBusy||timelineEditBusy||drag||gizmoEdit||mediaEditor.dragging()||clipProperties.dragging()||cachePointer||bridgeBusy||layerFacePending.size||!$('#overlay').classList.contains('hidden');
+  const idleBlocked=()=>auditions.active||playing||exporting||translationCooking||projectBusy||timelineEditBusy||drag||gizmoEdit||mediaEditor.dragging()||clipProperties.dragging()||cachePointer||bridgeBusy||layerFacePending.size||!$('#overlay').classList.contains('hidden');
   const codePreview=window.codeUIAPI?.warm&&new URLSearchParams(location.search).get('codeUI')==='1'?CreatorCodeUIPreview.create({
     state:()=>state,blocked:idleBlocked,render:args=>window.codeUIAPI.render(args),warm:args=>window.codeUIAPI.warm(args),
     cancelWarm:()=>window.codeUIAPI.interrupt(),reset:()=>window.codeUIAPI.reset(),
@@ -509,16 +533,20 @@
   }
   function stopForPreviewError(reason){const active=playing||audioEffectsPreview.isWaiting();if(active)setPlaying(false);uiSceneGate=null;bridgeLast='';$('#bridge-status').textContent=reason;if(active)notify('播放已暂停',{kind:'error',sticky:true,detail:reason+'\n请检查对应场景或转场片段的素材引用，再重新播放。'});}
   function syncPlayer() {
+    if(auditions.active){auditions.tick(globalThis.performance.now());return;}
     if(uiSceneGate&&Math.abs(state.current-uiSceneGate.time)>1e-6)uiSceneGate=null;
     if(exporting)return;try{uiPlan();}catch(error){stopForPreviewError(error.message);return;} if(missingScene()){stopForPreviewError('场景素材不可用：'+missingScene());return;} if(unsupportedScale()){document.querySelector('#bridge-status').textContent='当前 Player 不支持工程缩放，请使用新版三轴实验入口';bridgeLast='';return;} if(missingProps()){document.querySelector('#bridge-status').textContent='当前 Player 不支持工程中的教室道具';bridgeLast='';return;} if(missingIdle()){document.querySelector('#bridge-status').textContent='常驻动画不可用：'+missingIdle().name;bridgeLast='';return;} const missingMotion=state.tracks.filter(t=>t.type==='animation'&&t.enabled!==false).flatMap(t=>t.clips).find(c=>clipActive(c)&&String(c.assetId||'').startsWith('asset-film-')&&!motionDefinition(c.assetId));if(missingMotion){document.querySelector('#bridge-status').textContent='动作素材不可用：'+missingMotion.name;bridgeLast='';return;} if(actorUnavailable()){document.querySelector('#bridge-status').textContent=actorUnavailable().name+' 的本地资源或 Player 能力不可用';bridgeLast='';return;} let snapshot;try{const pending=prepareLayerFaces();if(pending.length){document.querySelector('#bridge-status').textContent='正在读取常驻表情与面部曲线…';return;}const sample=(shotCache||codePreview)&&playing?Math.floor(state.current*fps+1e-7)/fps:state.current;snapshot=playerSnapshot(sample);const cached=shotCache?.lookup(sample,snapshot);if(cached)snapshot.readShot=cached;}catch(error){document.querySelector('#bridge-status').textContent=error.message;bridgeLast='';return;}if(!snapshot)return;
+    queuePlayer(snapshot);
+  }
+  function queuePlayer(snapshot){
     const key=JSON.stringify(snapshot); if(key===bridgeLast){refreshCostumeStatus();return;} bridgeLast=key;
     bridgePending={...snapshot,id:++bridgeId}; sendPlayer();
   }
   let lastBridgeFailure='';
   async function sendPlayer() {
     if(bridgeBusy||!bridgePending)return;
-    bridgeBusy=true; const message=bridgePending,revision=codePreview?.revision; bridgePending=null;
-    const obsolete=()=>revision!==codePreview?.revision||exporting||(!playing&&bridgePending&&message.composition?.time!==bridgePending.composition?.time);
+    bridgeBusy=true; const message=bridgePending,revision=codePreview?.revision,auditionRevision=auditions.revision; bridgePending=null;
+    const obsolete=()=>auditionRevision!==auditions.revision||revision!==codePreview?.revision||exporting||(!playing&&bridgePending&&message.composition?.time!==bridgePending.composition?.time);
     const status=document.querySelector('#bridge-status');
     try { await prepareSnapshot(message);if(obsolete())return;const prefix=location.pathname.split('/')[1]; const response=await fetch('/'+prefix+'/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(message)}); const raw=await response.text();if(obsolete())return;let reply;try{reply=JSON.parse(raw);}catch{throw Error('预览接口返回异常内容（HTTP '+response.status+'），请重启创作器后重试');}if(!response.ok||!reply.ok||reply.id!==message.id)throw Error(reply.error||'预览请求失败（HTTP '+response.status+'）');lastBridgeFailure='';if(uiSceneGate&&message.sceneId===uiSceneGate.sceneId&&Math.abs(state.current-uiSceneGate.time)<1e-6){if(reply.sceneReady)uiSceneGate=null;else{bridgeLast='';status.textContent='正在加载场景轨道指定的场景…';}}if([reply.gizmoEvent,reply.mediaEvent,reply.maskEvent].some(e=>e?.phase==='begin'))codePreview?.interrupt();consumeGizmoEvent(reply.gizmoEvent);if(!clipProperties.consumeLayout(reply.mediaEvent))mediaEditor.consume(reply.mediaEvent);clipProperties.consume(reply.maskEvent);if(gizmoTrsSupported&&['move','rotate','scale'].includes(reply.gizmoToolMode)&&reply.gizmoToolMode!==gizmoMode)setGizmoMode(reply.gizmoToolMode); status.textContent=uiSceneGate?'正在加载场景轨道指定的场景…':(new URLSearchParams(location.search).get('embedded')==='1'?'Unity 已应用':'Unity 已应用 · 独立窗口')+(pendingCostume()?' · 所选服装尚未应用，预览为基础服':'')+(message.subtitleStyle==='game'&&!gameDialogue?' · 游戏对白素材不可用，已回退标准样式':'')+(performance?(idleSupported?'':' · 旧版 Player 不支持待机'):' · 动作、衣物和场景样本未加载'); }
     catch(error) { if(obsolete())return;const reason='画面同步失败：'+error.message;bridgeLast='';uiSceneGate=null;if(lastBridgeFailure!==reason){lastBridgeFailure=reason;notify('画面同步失败',{kind:'error',sticky:true,detail:reason+'\n字幕、场景和滤镜尚未应用；请解决该错误后重新播放。'});}if(playing)setPlaying(false);status.textContent=reason; }
@@ -1160,7 +1188,7 @@ showModal(`<div class="settings-shell"><aside class="settings-sidebar"><h2>编�
   async function revealAsset(asset){try{if(!window.assetAPI?.reveal)throw Error('当前会话不支持打开文件位置');await window.assetAPI.reveal(asset);}catch(error){notify('打开文件位置失败：'+error.message);}}
   function selectObject(objectId){if(!state.objects.some(o=>o.id===objectId))return;clearPanelSelections();CreatorPanelSelection.reset(hierarchySelection,hierarchyKey(state.objects.find(o=>o.id===objectId)));selectedClipIds.clear();finishGizmoEdit();commitInspectorInput();state.selected=objectId;state.selectedClip=null;selectedAsset=null;render();window.CreatorPanelLayout?.activate('inspector');}
   function stopModalAudio(){for(const audio of $('#modal').querySelectorAll('audio')){audio.pause();audio.removeAttribute('src');audio.load();}}
-  function showModal(html,kind=''){const m=$('#modal');stopModalAudio();m.className='modal '+kind;m.innerHTML=html;$('#overlay').classList.remove('hidden');m.querySelector('[data-close]')?.addEventListener('click',closeModal);}
+  function showModal(html,kind=''){auditions.close(false);const m=$('#modal');stopModalAudio();m.className='modal '+kind;m.innerHTML=html;$('#overlay').classList.remove('hidden');m.querySelector('[data-close]')?.addEventListener('click',closeModal);}
   let pendingLayoutChoice=null;
   function closeModal(){if(assetDeletionBusy)return;stopModalAudio();$('#overlay').classList.add('hidden');$('#modal').innerHTML='';if(pendingLayoutChoice){const resolve=pendingLayoutChoice;pendingLayoutChoice=null;resolve('cancel');}}
   function chooseLayout(title,detail,choices){return new Promise(resolve=>{showModal(`<div class="modal-head"><div><h2>${esc(title)}</h2><p>${esc(detail)}</p></div></div><div class="modal-body"><div class="alias-form">${choices.map((c,i)=>`<button class="top-button" data-layout-choice="${i}">${esc(c.label)}</button>`).join('')}</div></div>`);pendingLayoutChoice=resolve;$('#modal').querySelectorAll('[data-layout-choice]').forEach(b=>b.onclick=()=>{const value=choices[Number(b.dataset.layoutChoice)].value;pendingLayoutChoice=null;closeModal();resolve(value);});});}
@@ -1941,7 +1969,7 @@ showModal(`<div class="settings-shell"><aside class="settings-sidebar"><h2>编�
     }
   }
   function updatePlaybackButton(){const waiting=audioEffectsPreview.isWaiting(),label=waiting?'取消声音准备':playing?'暂停':'播放';$('#play').innerHTML=icon(waiting?'close':playing?'pause':'play');$('#play').setAttribute('aria-label',label);$('#play').title=label;$('#play').classList.toggle('preparing',waiting);}
-  function setPlaying(value){shotCache?.interrupt();codePreview?.interrupt();if(value&&state.current>=duration)state.current=0;if(audioEffectsPreview.gate(value,()=>setPlaying(true))){playing=false;lastTick=0;syncAudio();updatePlaybackButton();return;}if(value){finishGizmoEdit();for(const [key,entry] of audioPlayers)if(entry.failed)retireAudioPlayer(key,entry);}playing=value;lastTick=0;updatePlaybackButton();syncAudio();}
+  function setPlaying(value){if(value)auditions.close(false);shotCache?.interrupt();codePreview?.interrupt();if(value&&state.current>=duration)state.current=0;if(audioEffectsPreview.gate(value,()=>setPlaying(true))){playing=false;lastTick=0;syncAudio();updatePlaybackButton();return;}if(value){finishGizmoEdit();for(const [key,entry] of audioPlayers)if(entry.failed)retireAudioPlayer(key,entry);}playing=value;lastTick=0;updatePlaybackButton();syncAudio();}
   function revealPlayhead(){const scroll=$('.timeline-scroll'),area=scroll.getBoundingClientRect(),ruler=$('#ruler').getBoundingClientRect(),x=ruler.left+ruler.width*state.current/duration;if(x<area.left||x>area.right)scroll.scrollLeft+=x-(area.left+area.right)/2;}
   function seekFrame(frameNumber){setPlaying(false);state.current=Math.max(0,Math.min(Math.round(duration*fps),frameNumber))/fps;updateClock();revealPlayhead();}
   function stepFrame(direction){commitInspectorInput();seekFrame(Math.round(state.current*fps)+direction);}
@@ -2027,6 +2055,7 @@ showModal(`<div class="settings-shell"><aside class="settings-sidebar"><h2>编�
     return false;
   }
   function applyProject(next,name,layout,document={}){
+    auditions.close(false);
     const {state:loadedState,uiLayout:loadedLayout,...envelope}=document;projectEnvelope=envelope;
     for(const asset of [...state.assets,...next.assets]) if(asset.scope) {delete assetThumbs[asset.id];delete assetIssues[asset.id];}
     finishGizmoEdit();projectLayout=layout;preparedSceneImages.clear();
@@ -2110,6 +2139,7 @@ showModal(`<div class="settings-shell"><aside class="settings-sidebar"><h2>编�
     $('#video-start').onclick=()=>projectAction(async()=>{const quality=$('#video-quality').value;const output=await window.projectAPI.chooseVideo();if(!output)return;await exportMovie(output,quality,false,null,$('#video-mode').value);});
   }
   async function exportMovie(output,quality,newOnly=false,diagnostic=null,mode="gpu"){
+    auditions.close(false);
     await uiReady;
     await Promise.all(prepareLayerFaces());
     const {audio,captions,uiTransitions}=exportInputs(),[width,height]=videoDimensions(quality),oldTime=state.current;let started=false,cancelled=false,encoding=false;
