@@ -683,8 +683,8 @@
   function hasMultiSelection(){return selectedClipIds.size>1&&selectedClipIds.has(state.selectedClip)&&!state.selected&&!selectedAsset;}
   function isSelectedClip(clipId){return hasMultiSelection()?selectedClipIds.has(clipId):state.selectedClip===clipId;}
   function selectedClipRows(){const rows=[];for(const track of state.tracks)for(const clip of track.clips)if(selectedClipIds.has(clip.id))rows.push({track,clip});return rows;}
-  function setTimelineSelection(ids){clearPanelSelections();
-    const requested=new Set(soloClipId?[...ids]:CreatorTimelineEdit.select(state,ids)),existing=[];for(const track of state.tracks)for(const clip of track.clips)if(requested.has(clip.id))existing.push(clip.id);
+  function setTimelineSelection(ids,expandGroups=true){clearPanelSelections();
+    const requested=new Set(soloClipId||!expandGroups?ids:CreatorTimelineEdit.select(state,ids)),existing=[];for(const track of state.tracks)for(const clip of track.clips)if(requested.has(clip.id))existing.push(clip.id);
     selectedClipIds=new Set(existing);state.selectedClip=existing[0]||null;state.selected=null;selectedAsset=null;
     $('#split').disabled=false;$('#delete-clip').disabled=false;
     renderTimeline();renderHierarchy();renderInspector();
@@ -698,6 +698,13 @@
     const mixed=values=>values.length&&values.every(x=>x===values[0])?values[0]:null;
     const typeName=t=>t==='dialogue'?'字幕 / 对话 UI':comp(t).name;
     const skip=group.length-eligible.length,disabled=eligible.length?'':'disabled';
+    const compose=state.compositionVersion===1;
+    const pictureRows=compose&&rows.every(r=>compositionEditor.pictureTrack(r.track))?rows:
+      compose&&compositionEditor.pictureTrack(group[0].track)?group:[];
+    const subtitleRows=compose&&multiGroup==='dialogue'?group:[];
+    const subtitleLayout=subtitleRows.length?compositionEditor.batchFields(subtitleRows,true):'';
+    const mediaLayout=multiGroup==='media'?mediaEditor.batchFields(group):'';
+    const pictureLayout=pictureRows.length?compositionEditor.batchFields(pictureRows,false):'';
     let fields='';
     if(multiGroup==='dialogue'){
       const style=mixed(dialogues.map(d=>d.uiStyle||'box')),writer=mixed(dialogues.map(d=>Boolean(d.typewriter))),rate=mixed(dialogues.map(d=>d.revealRate||12)),left=mixed(dialogues.map(d=>dialogueColors(d)[0])),right=mixed(dialogues.map(d=>dialogueColors(d)[1]));
@@ -706,11 +713,17 @@
       const volume=mixed(eligible.map(x=>x.clip.volume??1));fields=`<div class="field"><label for="batch-volume">音量（%）</label><input class="input" id="batch-volume" type="number" min="0" max="100" step="any" ${volume===null?'placeholder="多种音量"':`value="${Number((volume*100).toFixed(3))}"`} ${disabled}></div><p class="hint">只更改音量，不替换音频、不改变片段时间。</p>`;
     }else if(multiGroup==='expression'){
       const weight=mixed(eligible.map(x=>expressionWeight(x.clip)));fields=`<div class="field"><label for="batch-weight">固定表情权重（%）</label><input class="input" id="batch-weight" type="number" min="0" max="100" step="any" ${weight===null?'placeholder="多种权重"':`value="${weight}"`} ${disabled}></div><p class="hint">自动跳过口型和已有权重关键帧的片段。</p>`;
-    }else fields='<p class="hint">此类片段暂不提供批量属性；可选择字幕、音频或固定表情片段。</p>';
-    $('#inspector').innerHTML=`<div class="selection-tag"><div class="selection-icon">${icon('sliders')}</div><div><strong>已选 ${rows.length} 个片段</strong><small>框选或 Ctrl / Shift 单击可调整选择</small></div></div><div class="inspector-section"><div class="section-title">批量修改</div><div class="field"><label for="batch-type">片段类型</label><select id="batch-type">${types.map(t=>`<option value="${esc(t)}" ${t===multiGroup?'selected':''}>${esc(typeName(t))}（${rows.filter(x=>x.track.type===t).length}）</option>`).join('')}</select></div><p class="hint">当前类型 ${group.length} 个，可编辑 ${eligible.length} 个${skip?`；跳过 ${skip} 个锁定或不适用的片段`:''}。</p>${fields}<div class="field"><label for="batch-member">查看单个片段的完整属性</label><select id="batch-member"><option value="">选择片段…</option>${group.map(({clip})=>{const a=assetById(clip.assetId);return `<option value="${esc(clip.id)}">${esc(clip.name)}${a?' · '+esc(assetDisplay(a)):''} · ${clip.start.toFixed(2)} 秒</option>`;}).join('')}</select></div></div>`;
+    }else if(!pictureLayout&&!mediaLayout)fields='<p class="hint">此类片段没有可批量编辑的属性。</p>';
+    $('#inspector').innerHTML=`<div class="selection-tag"><div class="selection-icon">${icon('sliders')}</div><div><strong>已选 ${rows.length} 个片段</strong><small>框选或 Ctrl / Shift 单击可调整选择</small></div></div>${types.length===1?subtitleLayout:""}${pictureRows===rows?pictureLayout:""}<div class="inspector-section"><div class="section-title">${types.length>1?"按片段类型修改":"批量修改"}</div><div class="field"><label for="batch-type">片段类型</label><select id="batch-type">${types.map(t=>`<option value="${esc(t)}" ${t===multiGroup?'selected':''}>${esc(typeName(t))}（${rows.filter(x=>x.track.type===t).length}）</option>`).join('')}</select></div><p class="hint">当前类型 ${group.length} 个，可编辑 ${eligible.length} 个${skip?`；跳过 ${skip} 个锁定或不适用的片段`:''}。</p>${pictureRows===rows?"":pictureLayout}${types.length>1?subtitleLayout:""}${mediaLayout}${fields}<div class="field"><label for="batch-member">查看单个片段的完整属性</label><select id="batch-member"><option value="">选择片段…</option>${group.map(({clip})=>{const a=assetById(clip.assetId);return `<option value="${esc(clip.id)}">${esc(clip.name)}${a?' · '+esc(assetDisplay(a)):''} · ${clip.start.toFixed(2)} 秒</option>`;}).join('')}</select></div></div>`;
     $('#batch-member').onchange=e=>{if(e.target.value)inspectRelatedClip(e.target.value);};
     $('#batch-type').onchange=e=>{multiGroup=e.target.value;renderInspector();};
     function change(apply){if(!hasMultiSelection())return;const before=copyState();if(!apply())return;remember(before);renderInspector();updateClock();}
+    if(mediaLayout)mediaEditor.bindBatch(group,changeLayout);
+    function changeLayout(apply){
+      try{change(apply);}catch(error){notify(error.message);renderInspector();}
+    }
+    compositionEditor.bindLayout($('[data-batch-layout="picture"]'),pictureRows,changeLayout);
+    compositionEditor.bindLayout($('[data-batch-layout="subtitle"]'),subtitleRows,changeLayout);
     const style=$('#batch-dialogue-style');if(style)style.onchange=e=>{const value=e.target.value;if(!['box','subtitle','game'].includes(value)||(value==='subtitle'&&!dialogueStyles)||(value==='game'&&!gameDialogue))return;change(()=>{let changed=false;for(const d of dialogues)if((d.uiStyle||'box')!==value){d.uiStyle=value;changed=true;}return changed;});};
     const writer=$('#batch-typewriter');if(writer)writer.onchange=e=>{if(!['on','off'].includes(e.target.value))return;const value=e.target.value==='on';change(()=>{let changed=false;for(const d of dialogues)if(Boolean(d.typewriter)!==value){d.typewriter=value;changed=true;}return changed;});};
     const rate=$('#batch-reveal-rate');if(rate)rate.onchange=e=>{const raw=e.target.value,value=Number(raw);if(!raw.trim()||!Number.isFinite(value)||value<1||value>60){notify('显现速度须在 1–60 字 / 秒之间');renderInspector();return;}change(()=>{let changed=false;for(const d of dialogues)if((d.revealRate||12)!==value){d.revealRate=value;changed=true;}return changed;});};
@@ -1461,7 +1474,7 @@ showModal(`<div class="settings-shell"><aside class="settings-sidebar"><h2>编�
   document.addEventListener('pointerdown',e=>{if(e.button===0)updateEditingScope(e.target,true);},true);
   document.addEventListener('focusin',e=>updateEditingScope(e.target),true);
   $('#undo').onclick=historyUndo;$('#redo').onclick=historyRedo;$('#split').onclick=splitSelected;$('#delete-clip').onclick=deleteSelected;
-  $('#select-all-dialogue').onclick=()=>{finishGizmoEdit();commitInspectorInput();const ids=state.tracks.filter(t=>t.type==='dialogue').flatMap(t=>t.clips.filter(c=>c.dialogue).map(c=>c.id));if(!ids.length)return notify('工程中没有字幕片段');setTimelineSelection(ids);window.CreatorPanelLayout?.activate('inspector');};
+  $('#select-all-dialogue').onclick=()=>{finishGizmoEdit();commitInspectorInput();const ids=state.tracks.filter(t=>t.type==='dialogue').flatMap(t=>t.clips.filter(c=>c.dialogue).map(c=>c.id));if(!ids.length)return notify('工程中没有字幕片段');soloClipId=ids.length===1?ids[0]:null;setTimelineSelection(ids,false);window.CreatorPanelLayout?.activate('inspector');};
   $('#snap').onclick=()=>{snapEnabled=!snapEnabled;$('#snap').classList.toggle('active',snapEnabled);$('#snap').setAttribute('aria-pressed',String(snapEnabled));};
   $('#zoom').oninput=e=>zoomCenter(2**Number(e.target.value));$('#zoom-in').onclick=()=>zoomCenter(zoom*1.4);$('#zoom-out').onclick=()=>zoomCenter(zoom/1.4);window.addEventListener('resize',resizeTimeline);
   let timelineScrollFrame=0;

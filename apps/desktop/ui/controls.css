@@ -25,4 +25,8 @@ textarea{line-height:1.6}
 .clip-tabs.minor{margin:4px 0}.clip-tabs.minor button{font-size:11px;padding:2px 7px}
 .clip-gain input[type=range]{flex:1 1 90px;min-width:60px}.clip-gain input[type=number]{width:78px}
 .clip-info summary,.inspector-section>summary{cursor:pointer;font-weight:600;padding:4px 0}
+.batch-layout{min-inline-size:0;margin-inline:0;border:0;padding:8px 0}
+.batch-layout.inspector-section{padding-inline:10px}
+.batch-layout legend{font-weight:600}
+.batch-layout .media-property{grid-template-columns:minmax(0,1fr) minmax(64px,90px)}
 .shot-cache-ready{position:absolute;bottom:0;left:0;width:100%;height:3px;pointer-events:none}.shot-cache-ready i{position:absolute;height:100%;background:#63bba2}
