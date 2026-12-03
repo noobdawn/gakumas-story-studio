@@ -13,11 +13,27 @@ import struct
 import tempfile
 import zlib
 import wave
+from functools import lru_cache
 from pathlib import Path
+import runtime_paths
 
 UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', re.I)
 MAX_AUDIO_CLIPS = 10000
 AUDIO_BATCH_INPUTS = 32
+
+@lru_cache(maxsize=1)
+def dialogue_palettes():
+    entries=json.loads((runtime_paths.UI/'dialogue-palette.json').read_text('utf8'))
+    by_name={}
+    for key,entry in entries.items():
+        colors=entries[entry.get('uses',key)]['colors']
+        for name in [key,*entry['names']]:
+            by_name[''.join(name.split()).lower()]=colors
+    return by_name
+
+def default_dialogue_colors(speaker):
+    palettes=dialogue_palettes()
+    return palettes.get(''.join(speaker.split()).lower(),palettes['other'])
 
 def number(x, minimum, maximum):
     if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or not minimum <= x <= maximum:
@@ -281,8 +297,7 @@ class VideoExport:
                     if not isinstance(value,str) or not re.fullmatch(r'#[0-9a-fA-F]{6}',value):raise ValueError('对白姓名条颜色无效')
                     return tuple(int(value[i:i+2],16) for i in (1,3,5))
                 def cue_colors(c):
-                    speaker=c.get('speaker','')
-                    default=('#20a9e5','#78e3d6') if any(x in speaker for x in ('手毬','手鞠','てまり')) else ('#54566c','#54566c') if any(x in speaker for x in ('燐羽','りんは')) else ('#57576d','#57576d')
+                    default=default_dialogue_colors(c.get('speaker',''))
                     return color(c.get('nameColor',default[0])),color(c.get('nameColorEnd',default[1]))
                 def enabled(cues):return '+'.join('(gte(t,%.6f)*lt(t,%.6f))'%(number(c.get('start'),0,self.duration),min(number(c.get('end'),0,3600),self.duration)) for c in cues)
                 image_index=1+len(audio_labels)
@@ -323,7 +338,8 @@ class VideoExport:
                         if events>10000:raise ValueError('逐字字幕过多，请减少对白或关闭逐字显示')
                         visible=text[:min(len(text),max(0,math.floor((a-origin)*rate+1e-8)+1))] if typing else text
                         if mode=='game':
-                            ink=color(cue.get('nameTextColor','#ffffff'));ink_bgr=''.join(f'{v:02X}' for v in reversed(ink))
+                            default_ink=default_dialogue_colors(cue.get('speaker',''))[2]
+                            ink=color(cue.get('nameTextColor',default_ink));ink_bgr=''.join(f'{v:02X}' for v in reversed(ink))
                             content='{\\an7\\pos(%d,%d)\\b1\\c&H%s&}'%(round(self.width*.105),round(self.height*.635),ink_bgr)+speaker+'\n'+f'Dialogue: 0,{ass_time(a)},{ass_time(b)},Game,,0,0,0,,'+'{\\an7\\pos(%d,%d)}'%(round(self.width*.12),round(self.height*.725))+ass_text(visible)
                         else:content=speaker+r'\N'+ass_text(visible)
                         ass+=f'Dialogue: 0,{ass_time(a)},{ass_time(b)},{style_name},,0,0,0,,{content}\n'

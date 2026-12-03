@@ -114,6 +114,7 @@ def main():
     except (OSError,ValueError,KeyError,TypeError) as error:
         print('游戏资源别名表未载入：'+str(error),file=sys.stderr)
         game_alias_rows={}
+    palette_script=(b'globalThis.CreatorDialoguePalette='+(runtime_paths.UI/'dialogue-palette.json').read_bytes()+b';\n'+(runtime_paths.UI/'character-colors.js').read_bytes())
     alias_script=(runtime_paths.UI/'game-asset-aliases.js').read_bytes()+b'\nglobalThis.CreatorGameAliasRows='+json.dumps(game_alias_rows,ensure_ascii=False,separators=(',',':')).encode('utf8')+b';'
     bundles = view / 'characters'
     args.motion = cache_motions['shy']
@@ -516,6 +517,8 @@ def main():
                         return self.send_error(404)
                     if name=='game-asset-aliases.js':
                         data=alias_script
+                    elif name=='character-colors.js':
+                        data=palette_script
                     elif name=='scene-catalog.js':
                         data=('globalThis.CreatorSceneCatalog='+json.dumps(background_entries,ensure_ascii=False)+';').encode('utf8')
                     elif name=='classroom-props.js':

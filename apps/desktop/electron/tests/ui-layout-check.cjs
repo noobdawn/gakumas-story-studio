@@ -8,6 +8,7 @@ app.setPath('userData',path.join(temporary,'profile'));
 app.disableHardwareAcceleration();
 const preload=path.join(temporary,'fixture.cjs');
 fs.writeFileSync(preload,`const long='E:/人工夹具/'+ '很长的目录/'.repeat(25);
+window.CreatorDialoguePalette=${JSON.stringify(require('../../ui/dialogue-palette.json'))};
 window.fixture={job:{state:'idle'},voice:{state:'idle'},ready:false};
 window.assetAPI={setupStatus:async()=> '初始化向导测试',settingsInfo:async()=>({game:{state:'valid',path:long},root:long,managedPath:long,job:fixture.job,visualNext:fixture.ready}),settingsStats:async()=>({totalBytes:0,categories:[]}),settingsGame:async()=>{},settingsCache:async()=>{},settingsStart:async()=>{fixture.job={state:'running',phase:'解包角色、动作、场景和音频',message:'人工夹具'};},settingsCancel:async()=>{fixture.job={state:'cancelled',message:'已取消'};},settingsClear:async()=>{},setupRestart:async()=>{}};
 window.setupAPI={info:async()=>({data:long,settings:{engine:'none'},status:fixture.voice,models:Array.from({length:30},(_,i)=>({id:String(i),name:'中文声库 '+i,bytes:1000000})),terms:'人工使用说明'}),data:async()=>{},download:async()=>{fixture.voice={state:'running',phase:'download',received:50,total:100,itemIndex:1,itemTotal:3};},cancel:async()=>{fixture.voice={state:'cancelled'};},finish:async()=>{}};

@@ -8,7 +8,7 @@ import wave
 import zlib
 from unittest.mock import patch
 from pathlib import Path
-from export_video import VideoExport
+from export_video import VideoExport, default_dialogue_colors
 
 def png16():
     def chunk(kind,data): return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
@@ -71,6 +71,10 @@ class ExportTest(unittest.TestCase):
             job.finish()
         finally:job.cancel()
         self.assertTrue((self.dir/'result.mp4').is_file())
+    def test_automatic_game_palettes_for_legacy_captions(self):
+        for speaker,expected in [('燐羽',['#535365','#535365','#ffffff']),('筱泽广',['#00bed8','#577dff','#ffffff']),
+                                 ('藤田 ことね',['#f8d721','#ffb5da','#333333']),('未知说话人',['#988d83','#988d83','#ffffff'])]:
+            self.assertEqual(default_dialogue_colors(speaker),expected)
     def test_game_style_uses_external_images_and_exports(self):
         assets=self.dir/'dialogue-assets';assets.mkdir()
         for name,w,h in [('message_bg.png',81,81),('frame_message_bg.png',81,81),('name_bg.png',66,64)]: (assets/name).write_bytes(solid_png(w,h))
