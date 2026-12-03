@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('assetAPI',Object.freeze({
  restoreAudio:asset=>ipcRenderer.invoke('assets:restore-audio',asset),
  pathForFile:file=>webUtils.getPathForFile(file),
  importDropped:(paths,projectId)=>ipcRenderer.invoke('assets:drop',paths,projectId),
+ chooseSceneImage:projectId=>ipcRenderer.invoke('assets:choose-scene-image',projectId),
  choose:projectId=>ipcRenderer.invoke('assets:choose',projectId)
 }));
 

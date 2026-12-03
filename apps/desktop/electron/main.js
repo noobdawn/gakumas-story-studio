@@ -195,6 +195,15 @@ ipcMain.handle('assets:settings-review',(event,options)=>{checkSender(event);ret
 ipcMain.handle('assets:film-preview', (event,id) => { checkSender(event);if(closing)throw Error('工作台正在关闭');return filmAudioPreview.url(id); });
 ipcMain.handle('assets:film-import', async (event,ids,projectId) => { checkSender(event);return withFilmRead(async()=>{const entries=await filmAudio.resolveEntries(ids);return importAssets(event,entries.map(x=>x.file),projectId,entries);}); });
 ipcMain.handle('assets:drop', (event,files,projectId)=>importAssets(event,files,projectId));
+ipcMain.handle('assets:choose-scene-image',async (event,projectId)=>{
+  checkSender(event);
+  const extensions=['png','jpg','jpeg','webp','gif'];
+  const choice=await dialog.showOpenDialog(win,{title:'导入 2D 场景图片',properties:['openFile'],filters:[{name:'图片',extensions}]});
+  if(choice.canceled)return null;
+  const [file]=choice.filePaths;
+  if(!file||!extensions.includes(path.extname(file).slice(1).toLowerCase()))throw Error('请选择支持的图片文件');
+  return library.importFiles([file],'project',projectId);
+});
 ipcMain.handle('assets:choose', async (event,projectId)=>{checkSender(event);const choice=await dialog.showOpenDialog(win,{title:'导入图片、视频或音乐',properties:['openFile','multiSelections'],filters:[{name:'图片、视频和音乐',extensions:['png','jpg','jpeg','webp','gif','mp4','mov','webm','mkv','wav','mp3','ogg','m4a']}]});if(choice.canceled)return null;return importAssets(event,choice.filePaths,projectId);});
 ipcMain.handle('window:metrics', event => { checkSender(event); return {contentSize:win.getContentSize(), bounds:win.getBounds(), contentBounds:win.getContentBounds(), views:win.contentView.children.map(view=>view.getBounds())}; });
 ipcMain.on('app:edit', (event, command) => { try { checkSender(event); if(['undo','redo','copy','paste'].includes(command))win.webContents[command](); } catch (_) {} });

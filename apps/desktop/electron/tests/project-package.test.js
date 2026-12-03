@@ -28,6 +28,28 @@ function encode(original,change) {
   const manifest=Buffer.from(JSON.stringify(m));sha(manifest).copy(header,16);header.writeUInt32LE(manifest.length,12);
   return Buffer.concat([header,manifest,bytes,blobs]);
 }
+test('仅用作基础场景的共享图片随包迁移，换景继续引用同一素材',async t=>{
+  const {A,B,file,doc}=await fixture(t);
+  const picture={id:crypto.randomUUID(),scope:'shared',type:'贴图',alias:'',source:'场景.png',extension:'.png'};
+  const bytes=Buffer.from('scene image fixture'),shared=path.join(A,'shared');
+  await fs.mkdir(shared);
+  await fs.writeFile(path.join(shared,picture.id+'.png'),bytes);
+  await fs.writeFile(path.join(shared,picture.id+'.json'),JSON.stringify(picture));
+  doc.state.sceneId='2d-image-'+picture.id;
+  await store.create({dataRoot:A}).writeNew(file,doc);
+  const loaded=(await store.create({dataRoot:B}).read(file)).doc.state;
+  const asset=loaded.assets.find(a=>a.id===picture.id);
+  assert.equal(asset.scope,'project');
+  assert.deepEqual(await fs.readFile(path.join(B,'projects',loaded.projectId,asset.id+'.png')),bytes);
+  const removal=require('../../ui/project-removal'),lookup=id=>loaded.assets.find(a=>a.id===id);
+  assert.equal(removal.sceneAt(loaded,0,2,lookup),doc.state.sceneId);
+  loaded.tracks.push({id:'s',target:'scene',type:'scene',clips:[{assetId:asset.id,id:'bg',start:1,len:1}]});
+  assert.equal(removal.sceneAt(loaded,0,2,lookup),'');
+  assert.equal(removal.sceneAt(loaded,2,2,lookup),doc.state.sceneId);
+  removal.asset(loaded,asset,lookup);
+  assert.equal(loaded.sceneId,null);
+  assert.ok(!loaded.tracks.some(t=>t.clips.some(c=>c.id==='bg')));
+});
 test('旧 JSON 迁移，缺失依赖按 ID 和片段报告，重新定位，B 读回另存',async t=>{
   const {root,A,B,file,json,doc,a,dir,bytes}=await fixture(t);
   const original=await fs.readFile(json),source=path.join(dir,a.id+'.wav'),replacement=path.join(root,'恢复.wav');

@@ -50,6 +50,8 @@ function references(state) {
     }
   }
   for (const d of state.dialogues) scan(d,'对白 '+d.id);
+  const imageId = require('../ui/screen-media').imageAssetId(state.sceneId);
+  if (imageId) scan({assetId:imageId},'基础场景');
   for (const o of state.objects) scan(o,'对象 '+o.id);
   for (const t of state.tracks) for (const c of t.clips) scan(c,'片段 '+c.id);
   return found;

@@ -540,7 +540,7 @@ def main():
                         if endpoint == 'shot-sample':
                             if not shot_cache or export_job is not None:
                                 raise ValueError('当前无法生成拍摄缓存')
-                            reply = shot_cache.sample(message)
+                            reply = shot_cache.sample(message, library_root)
                         elif endpoint == 'state':
                             message.pop('writeShot', None)
                             message['readShot'] = shot_cache.lookup(message.get('readShot')) if shot_cache and export_job is None else None
@@ -553,6 +553,7 @@ def main():
                             if profiling and not (player.parent/'creator-export-profile-v1').is_file():raise ValueError('Player 不支持导出计时')
                             dedicated_effects.validate_message(message,(player.parent/'creator-dedicated-effects-v2').is_file(),(player.parent/'creator-thought-filter-v1').is_file())
                             message['token'] = token
+                            visual_media.resolve_scene_image(library_root,message)
                             message['mediaDraws'] = visual_media.resolve_draws(library_root,message.get('mediaDraws',[]))
                             data = (json.dumps(message, allow_nan=False, separators=(',', ':')) + '\n').encode()
                             prepared_at = time.perf_counter()
@@ -619,6 +620,7 @@ def main():
                                 from export_queue import require_session,frames as queue_frames,consume
                                 require_session(export_job,message)
                                 def prepare_queue_frame(packet):
+                                    visual_media.resolve_scene_image(library_root,packet)
                                     dedicated_effects.validate_message(packet,(player.parent/'creator-dedicated-effects-v2').is_file(),(player.parent/'creator-thought-filter-v1').is_file())
                                     packet['mediaDraws']=visual_media.resolve_draws(library_root,packet.get('mediaDraws',[]))
                                 packets=queue_frames(export_job,message,token,prepare_queue_frame) if endpoint=='export-enqueue' else []
@@ -632,6 +634,7 @@ def main():
                             from export_diagnostics import merged_frame_request
                             request=merged_frame_request(message.get('state'),request,export_job.merged_frame)
                             if export_job.merged_frame:
+                                visual_media.resolve_scene_image(library_root,request)
                                 dedicated_effects.validate_message(request,(player.parent/'creator-dedicated-effects-v2').is_file(),(player.parent/'creator-thought-filter-v1').is_file())
                                 request['mediaDraws']=visual_media.resolve_draws(library_root,request.get('mediaDraws',[]))
                             prepared_at = time.perf_counter()

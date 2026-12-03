@@ -35,7 +35,7 @@ function validate(doc) {
   if(s.globalSettings?.exportSupersampling!==undefined)requireValid([1,2].includes(s.globalSettings.exportSupersampling),'导出超采样');
   requireValid(finite(s.current) && s.current>=0 && s.current<=duration && finite(s.fov), '播放时间或 FOV');
   if(s.projectId!==undefined) requireValid(typeof s.projectId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s.projectId), '工程标识');
-  if(s.sceneId!==undefined) requireValid(s.sceneId===null||(typeof s.sceneId==='string'&&/^(?:2d-env_2d_|3d-env_3d_)[A-Za-z0-9_-]{1,160}$/.test(s.sceneId))||['trainingroom','classroom','courtyard','dormitory','rooftop'].includes(s.sceneId), '场景素材');
+  if(s.sceneId!==undefined) requireValid(s.sceneId===null||(typeof s.sceneId==='string'&&(screenMedia.imageAssetId(s.sceneId)||/^(?:2d-env_2d_|3d-env_3d_)[A-Za-z0-9_-]{1,160}$/.test(s.sceneId)))||['trainingroom','classroom','courtyard','dormitory','rooftop'].includes(s.sceneId), '场景素材');
   if(s.globalSettings!==undefined) {
     const g=s.globalSettings;
     requireValid(obj(g)&&typeof g.outlineEnabled==='boolean'&&finite(g.outlineWidth)&&g.outlineWidth>=0&&g.outlineWidth<=0.3,'全局属性');

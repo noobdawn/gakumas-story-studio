@@ -12,7 +12,7 @@ globalThis.CreatorClipSources = (() => {
 
   function picker(e, track, clip, config) {
     if (track?.locked) return e.notify('轨道已锁定');
-    const initial = e.state(), original = clip?.assetId, selectedClip = initial.selectedClip;
+    const initial = e.state(), original = clip?.assetId ?? config.currentId, selectedClip = initial.selectedClip;
     const {key, title, hint, kinds, items, describe, prepare, apply} = config;
     const esc = e.esc, prefix = key + '-picker-', pageSize = 60;
     let chosen = original, page = 1, busy = false;
@@ -20,12 +20,14 @@ globalThis.CreatorClipSources = (() => {
       <div class="modal-body"><p class="hint">${esc(hint)}</p><div class="field"><label for="${prefix}search">搜索素材</label>
       <input id="${prefix}search" class="input" placeholder="按名称或原始名称搜索，空格分隔关键词">
       ${kinds ? `<label for="${prefix}kind">素材类型</label><select id="${prefix}kind">${Object.entries(kinds).map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join('')}</select>` : ''}</div>
+      ${config.importImage ? `<button id="${prefix}import" class="top-button">从磁盘导入图片…</button>` : ''}
       <div id="${prefix}list" class="expression-picker-list" aria-label="候选素材"></div>
       <div class="motion-picker-pages"><button id="${prefix}prev">上一页</button><span id="${prefix}count" class="hint" aria-live="polite"></span><button id="${prefix}next">下一页</button></div>
       <p id="${prefix}choice" class="hint clip-source-choice" aria-live="polite"></p><p id="${prefix}error" class="error" role="alert"></p></div>
-      <div class="modal-actions"><button id="${prefix}cancel" class="top-button">取消</button><button id="${prefix}apply" class="solid-button">${clip ? '应用到片段' : '添加片段'}</button></div>`);
+      <div class="modal-actions"><button id="${prefix}cancel" class="top-button">取消</button><button id="${prefix}apply" class="solid-button">${esc(config.applyLabel || (clip ? '应用到片段' : '添加片段'))}</button></div>`);
     const field = suffix => document.getElementById(prefix + suffix);
     const list = field('list'), search = field('search'), kind = field('kind');
+    if(kind && config.initialKind)kind.value=config.initialKind;
     const candidates = () => items(kind?.value);
     const pickAttribute = 'data-' + key + '-pick';
 
@@ -60,6 +62,19 @@ globalThis.CreatorClipSources = (() => {
       return asset;
     }
     function filterChanged() { page = 1; draw(); list.scrollTop = 0; }
+    const importButton=field('import');
+    if(importButton)importButton.onclick=async()=>{
+      if(busy)return;
+      busy=true;importButton.disabled=true;
+      try{
+        checkTarget();
+        const asset=await config.importImage();
+        if(!asset)return;
+        checkTarget();
+        chosen=asset.id;kind.value='image';search.value='';filterChanged();
+      }catch(error){if(list.isConnected)field('error').textContent=error.message;}
+      finally{busy=false;importButton.disabled=false;}
+    };
     search.oninput = filterChanged;
     if (kind) kind.onchange = () => {
       if (!candidates().some(a => a.id === chosen)) chosen = original;
@@ -97,6 +112,7 @@ globalThis.CreatorClipSources = (() => {
         if (list.isConnected) {
           search.disabled = false;
           if (kind) kind.disabled = false;
+          if (importButton) importButton.disabled = false;
           draw();
         }
       }
