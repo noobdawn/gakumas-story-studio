@@ -72,7 +72,7 @@ function validate(doc) {
     requireValid(obj(d)&&text(d.id)&&!dialogueIds.has(d.id)&&text(d.speaker)&&text(d.text)&&text(d.voice)&&typeof d.linked==='boolean', '对话');
     if(d.voiceSource!==undefined&&d.voiceSource!==null){const v=d.voiceSource;requireValid(obj(v)&&text(v.id)&&text(v.name)&&text(v.styleName)&&text(v.model)&&text(v.modelId)&&text(v.version)&&((v.provider==='voicevox'&&/^voicevox:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.id)&&Number.isSafeInteger(v.styleId)&&v.styleId>=0)||(v.provider==='sovits'&&/^sovits:[a-z0-9_-]+$/i.test(v.id)&&text(v.styleId)&&v.styleId.length>0)),'合成音源');}
     if(d.runs!==undefined)dialogueRuns.validate(d.runs,d.text);
-    if(d.partSettings!==undefined)requireValid(Array.isArray(d.partSettings)&&d.partSettings.length<=500&&d.partSettings.every(p=>obj(p)&&text(p.text)&&p.text.length<=500&&text(p.speaker)&&p.speaker.length<=100&&text(p.reading)&&p.reading.length<=1000&&finite(p.pause,0,60)&&text(p.target)&&(!p.assetId||text(p.assetId))&&(!p.reference||obj(p.reference)&&text(p.reference.id))),'分段配音设置');
+    if(d.partSettings!==undefined)requireValid(Array.isArray(d.partSettings)&&d.partSettings.length<=500&&d.partSettings.every(p=>obj(p)&&text(p.text)&&p.text.length<=500&&text(p.speaker)&&p.speaker.length<=100&&text(p.reading)&&p.reading.length<=1000&&finite(p.pause)&&p.pause>=0&&p.pause<=60&&text(p.target)&&(!p.assetId||text(p.assetId))&&(!p.reference||obj(p.reference)&&text(p.reference.id))),'分段配音设置');
     if(d.tagDraft!==undefined)requireValid(typeof d.tagDraft==='string'&&d.tagDraft.length<=65536,'对白标签草稿');
     if(d.uiStyle!==undefined)requireValid(['box','subtitle','game'].includes(d.uiStyle),'对话 UI');
     if(d.subtitleFont!==undefined)requireValid(typeof d.subtitleFont==='string'&&Object.hasOwn(subtitleFonts,d.subtitleFont),'字幕字体');
@@ -96,6 +96,7 @@ function validate(doc) {
     if(t.locked!==undefined) requireValid(typeof t.locked==='boolean', '轨道锁定');
     for(const c of t.clips) {
       requireValid(obj(c)&&text(c.id)&&!clipIds.has(c.id)&&text(c.name)&&finite(c.start)&&finite(c.len)&&c.start>=0&&c.len>0&&c.start+c.len<=3600.001, '片段'); clipIds.add(c.id);
+      if(c.partIndex!==undefined||c.partOffset!==undefined)requireValid(t.type==='audio'&&text(c.dialogue)&&dialogueIds.has(c.dialogue)&&Number.isSafeInteger(c.partIndex)&&c.partIndex>=0&&c.partIndex<500&&finite(c.partOffset)&&c.partOffset>=0&&c.partOffset<=3600&&assetIds.has(c.assetId),'分段音频引用');
       if(c.gaze!==undefined)requireValid(t.type==='animation'&&t.layerRole==='overlay'&&s.objects.some(o=>o.id===t.target&&o.type==='角色')&&require('../ui/gaze').valid(c.gaze),'视线片段');
       if(c.uiKind!==undefined)requireValid(t.type==='ui'&&(c.uiKind==='transition'&&text(c.assetId)||c.uiKind==='code')&&(c.targetSceneId===undefined||typeof c.targetSceneId==='string'&&c.targetSceneId.length<=160&&/^[a-zA-Z0-9_-]*$/.test(c.targetSceneId)),'UI 转场片段');
       if(c.uiKind==='code')require('../ui/code-ui').validate(c.codeUI);

@@ -63,7 +63,7 @@
       const value=body.innerText.replaceAll('\r','');if(value===lastText)return;
       let a=0,oldEnd=lastText.length,end=value.length;
       const limit=prior?prior[0]:oldEnd;while(a<limit&&a<end&&lastText[a]===value[a])a++;
-      while(oldEnd>a&&end>a&&lastText[oldEnd-1]===value[end-1]){oldEnd--;end--;}
+      while(oldEnd>Math.max(a,prior?.[1]||0)&&end>a&&lastText[oldEnd-1]===value[end-1]){oldEnd--;end--;}
       const inherit=R.slice(R.read(d),a,a+1)[0]||R.slice(R.read(d),Math.max(0,a-1),a)[0]||{};
       try{write(R.replace(R.read(d),a,oldEnd,[{...inherit,text:value.slice(a,end)}]));prefs.range=[end,end];paint();select(prefs.range);}
       catch(e){paint();status.textContent=e.message;}prior=null;
