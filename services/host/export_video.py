@@ -30,6 +30,7 @@ SUBTITLE_FONTS = {
 
 def prepare_subtitle_fonts(captions, directory):
     ids={cue.get('subtitleFont','default') for cue in captions}-{'default'}
+    ids.update(r.get('font','default') for cue in captions for r in cue.get('runs',[]) if r.get('font','default')!='default')
     if not ids:return None
     if ids-SUBTITLE_FONTS.keys():raise ValueError('不支持的字幕字体')
     source=runtime_paths.ROOT/'resources/dialogue-fonts'
@@ -86,6 +87,21 @@ def assert_video_destination(parent, library_root):
 def ass_time(value):
     cs=round(value*100); h,cs=divmod(cs,360000); m,cs=divmod(cs,6000); s,cs=divmod(cs,100)
     return f'{h}:{m:02}:{s:02}.{cs:02}'
+
+def styled_ass(runs,visible,base_size,default_ink):
+    if not runs:return ass_text(visible)
+    chunks=[];remaining=len(visible)
+    for r in runs:
+        if not remaining:break
+        text=r['text'][:remaining];remaining-=len(text)
+        font=r.get('font','default')
+        family='Microsoft YaHei' if font=='default' else SUBTITLE_FONTS[font][0]
+        size=round(base_size*number(r.get('size',100),50,200)/100)
+        hex_ink=r.get('color') or default_ink
+        if not isinstance(hex_ink,str) or not re.fullmatch(r'#[0-9a-fA-F]{6}',hex_ink):raise ValueError('字幕颜色无效')
+        ink=bytes.fromhex(hex_ink[1:])
+        chunks.append(r'{\fn'+family+r'\fs'+str(size)+r'\c&H'+''.join(f'{v:02X}' for v in reversed(ink))+'&}'+ass_text(text))
+    return ''.join(chunks)
 
 def ass_text(value):
     if not isinstance(value,str) or len(value)>500: raise ValueError('Invalid subtitle text')
@@ -359,6 +375,9 @@ class VideoExport:
                     rate=number(cue.get('revealRate',12),1,60);origin=number(cue.get('origin',start),0,self.duration)
                     if origin>start:raise ValueError('Invalid dialogue timing')
                     style_name='Default' if mode=='box' else 'Subtitle' if mode=='subtitle' else 'Game';end=min(end,self.duration)
+                    runs=cue.get('runs',[])
+                    if not isinstance(runs,list) or len(runs)>500 or runs and ''.join(r['text'] for r in runs)!=text:raise ValueError('字幕分段与正文不匹配')
+                    base_size=max(14,round(self.height*.045)) if mode=='game' else max(16,round(self.height*.033))
                     points=[start]
                     if typing:points.extend(origin+i/rate for i in range(1,len(text)) if start<origin+i/rate<end)
                     points.append(end)
@@ -369,8 +388,8 @@ class VideoExport:
                         if mode=='game':
                             default_ink=default_dialogue_colors(cue.get('speaker',''))[2]
                             ink=color(cue.get('nameTextColor',default_ink));ink_bgr=''.join(f'{v:02X}' for v in reversed(ink))
-                            content='{\\an7\\pos(%d,%d)\\b1\\c&H%s&}'%(round(self.width*.105),round(self.height*.635),ink_bgr)+font_tag+speaker+'\n'+f'Dialogue: 0,{ass_time(a)},{ass_time(b)},Game,,0,0,0,,'+'{\\an7\\pos(%d,%d)}'%(round(self.width*.12),round(self.height*.725))+font_tag+ass_text(visible)
-                        else:content=font_tag+speaker+r'\N'+ass_text(visible)
+                            content='{\\an7\\pos(%d,%d)\\b1\\c&H%s&}'%(round(self.width*.105),round(self.height*.635),ink_bgr)+font_tag+speaker+'\n'+f'Dialogue: 0,{ass_time(a)},{ass_time(b)},Game,,0,0,0,,'+'{\\an7\\pos(%d,%d)}'%(round(self.width*.12),round(self.height*.725))+font_tag+styled_ass(runs,visible,base_size,'#333333' if mode=='game' else '#FFFFFF')
+                        else:content=font_tag+speaker+r'\N'+styled_ass(runs,visible,base_size,'#333333' if mode=='game' else '#FFFFFF')
                         ass+=f'Dialogue: 0,{ass_time(a)},{ass_time(b)},{style_name},,0,0,0,,{content}\n'
                 ass+=ui_events
                 (self.directory/'captions.ass').write_text(ass,encoding='utf-8-sig')

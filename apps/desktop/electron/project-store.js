@@ -11,6 +11,7 @@ const originalLoop=require('./original-loop');
 const layoutSchema=require('../ui/layout-schema');
 const animationLayers=require('../ui/animation-layers');
 const renderSettings=require('../ui/render-settings');
+const dialogueRuns=require('../ui/dialogue-runs');
 const {subtitleFonts}=require('../ui/clip-properties');
 const characterColors=require('../ui/character-colors');
 const FORMAT = 'gakumas-creator-project';
@@ -70,6 +71,9 @@ function validate(doc) {
   for(const d of s.dialogues) {
     requireValid(obj(d)&&text(d.id)&&!dialogueIds.has(d.id)&&text(d.speaker)&&text(d.text)&&text(d.voice)&&typeof d.linked==='boolean', '对话');
     if(d.voiceSource!==undefined&&d.voiceSource!==null){const v=d.voiceSource;requireValid(obj(v)&&text(v.id)&&text(v.name)&&text(v.styleName)&&text(v.model)&&text(v.modelId)&&text(v.version)&&((v.provider==='voicevox'&&/^voicevox:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.id)&&Number.isSafeInteger(v.styleId)&&v.styleId>=0)||(v.provider==='sovits'&&/^sovits:[a-z0-9_-]+$/i.test(v.id)&&text(v.styleId)&&v.styleId.length>0)),'合成音源');}
+    if(d.runs!==undefined)dialogueRuns.validate(d.runs,d.text);
+    if(d.partSettings!==undefined)requireValid(Array.isArray(d.partSettings)&&d.partSettings.length<=500&&d.partSettings.every(p=>obj(p)&&text(p.text)&&p.text.length<=500&&text(p.speaker)&&p.speaker.length<=100&&text(p.reading)&&p.reading.length<=1000&&finite(p.pause,0,60)&&text(p.target)&&(!p.assetId||text(p.assetId))&&(!p.reference||obj(p.reference)&&text(p.reference.id))),'分段配音设置');
+    if(d.tagDraft!==undefined)requireValid(typeof d.tagDraft==='string'&&d.tagDraft.length<=65536,'对白标签草稿');
     if(d.uiStyle!==undefined)requireValid(['box','subtitle','game'].includes(d.uiStyle),'对话 UI');
     if(d.subtitleFont!==undefined)requireValid(typeof d.subtitleFont==='string'&&Object.hasOwn(subtitleFonts,d.subtitleFont),'字幕字体');
     if(d.nameColor!==undefined||d.nameColorEnd!==undefined)requireValid(typeof d.nameColor==='string'&&/^#[0-9a-f]{6}$/i.test(d.nameColor)&&typeof d.nameColorEnd==='string'&&/^#[0-9a-f]{6}$/i.test(d.nameColorEnd),'对白姓名条颜色');

@@ -513,7 +513,16 @@ def main():
                     prefix = '/' + token + '/ui/'
                     if not self.path.startswith(prefix): return self.send_error(404)
                     name = self.path[len(prefix):].split('?', 1)[0] or 'index.html'
-                    if name not in ('story-timeline.js', 'story-editor.js', 'story-voice.js', 'notifications.js', 'export-queue.js', 'post-effects.js', 'post-effects-editor.js', 'settings-file-links.js','color-inputs.js','character-colors.js','character-color-editor.js','code-ui.js', 'code-ui-preview.js', 'composition.js', 'composition-editor.js', 'audio-effects-preview.js', 'panel-selection.js', 'project-removal.js', 'timeline-edit.js', 'timeline-groups.js', 'screen-media.js', 'screen-media-editor.js', 'render-settings.js', 'ui-transition-graph.js', 'ui-transition-engine.js', 'ui-transitions.js', 'ui-transition-editor.js', 'animation-layers.js','actor-audition.js', 'gaze.js', 'gaze-editor.js', 'clip-sources.js', 'clip-properties.js', 'clip-properties-editor.js', 'shot-preview.js', 'animation-layer-ui.js', 'asset-settings.js', 'scene-catalog.js', 'index.html', 'styles.css', 'desktop.css', 'controls.css', 'asset-settings.css', 'layout-responsive.css', 'task-progress.js', 'lipsync.js', 'fades.js', 'classroom-props.js', 'app.js', 'motion-names.js', 'game-asset-aliases.js', 'pronunciation.js', 'layout-schema.js', 'layout.js', 'embed.js'):
+                    if name in ('NotoSansCJKsc-Regular.otf','NotoSerifCJKsc-Regular.otf','LXGWWenKai-Regular.ttf'):
+                        directory=runtime_paths.ROOT/'resources/dialogue-fonts'
+                        if not directory.is_dir():directory=runtime_paths.ROOT/'unity/CreatorPlayer/Assets/Resources/DialogueFonts'
+                        file=directory/name
+                        if not file.is_file():return self.send_error(404)
+                        self.send_response(200);self.send_header('Content-Type','font/'+file.suffix[1:]);self.send_header('Content-Length',str(file.stat().st_size));self.end_headers()
+                        with file.open('rb') as font:
+                            while chunk:=font.read(65536):self.wfile.write(chunk)
+                        return
+                    if name not in ('dialogue-runs.js','dialogue-editor.js','story-timeline.js', 'story-editor.js', 'story-voice.js', 'notifications.js', 'export-queue.js', 'post-effects.js', 'post-effects-editor.js', 'settings-file-links.js','color-inputs.js','character-colors.js','character-color-editor.js','code-ui.js', 'code-ui-preview.js', 'composition.js', 'composition-editor.js', 'audio-effects-preview.js', 'panel-selection.js', 'project-removal.js', 'timeline-edit.js', 'timeline-groups.js', 'screen-media.js', 'screen-media-editor.js', 'render-settings.js', 'ui-transition-graph.js', 'ui-transition-engine.js', 'ui-transitions.js', 'ui-transition-editor.js', 'animation-layers.js','actor-audition.js', 'gaze.js', 'gaze-editor.js', 'clip-sources.js', 'clip-properties.js', 'clip-properties-editor.js', 'shot-preview.js', 'animation-layer-ui.js', 'asset-settings.js', 'scene-catalog.js', 'index.html', 'styles.css', 'desktop.css', 'controls.css', 'asset-settings.css', 'layout-responsive.css', 'task-progress.js', 'lipsync.js', 'fades.js', 'classroom-props.js', 'app.js', 'motion-names.js', 'game-asset-aliases.js', 'pronunciation.js', 'layout-schema.js', 'layout.js', 'embed.js'):
                         return self.send_error(404)
                     if name=='game-asset-aliases.js':
                         data=alias_script

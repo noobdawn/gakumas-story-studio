@@ -51,7 +51,7 @@
     const dialogues=new Set(s.dialogues.filter(d=>d.voice===a.id).map(d=>d.id));
     apply(s,objects.map(o=>o.id),s.tracks.flatMap(t=>t.clips.filter(c=>c.assetId===a.id||dialogues.has(c.dialogue)).map(c=>c.id)));
     for(const o of s.objects){if(o.idleAssetId===a.id)delete o.idleAssetId;if(o.costumeAssetId===a.id)delete o.costumeAssetId;o.residentLayers=o.residentLayers?.filter(l=>l.assetId!==a.id);}
-    for(const d of s.dialogues){if(d.pendingVoice?.assetId===a.id)delete d.pendingVoice;if(d.voice===a.id)d.voice='';if(d.voiceSource?.id===a.id){delete d.voiceSource;delete d.cookedFor;}}
+    for(const d of s.dialogues){for(const p of d.partSettings||[])if(p.assetId===a.id){delete p.assetId;delete p.sourceKey;p.imported=false;}if(d.pendingVoice?.assetId===a.id)delete d.pendingVoice;if(d.voice===a.id)d.voice='';if(d.voiceSource?.id===a.id){delete d.voiceSource;delete d.cookedFor;}}
     s.assets=s.assets.filter(x=>x.id!==a.id);s.hiddenAssetIds=[...new Set([...(s.hiddenAssetIds||[]),a.id])];return [];
   }
   return {sceneClip,sceneAt,source,clips,track,scene,object,asset};
