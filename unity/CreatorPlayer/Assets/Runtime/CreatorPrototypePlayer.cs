@@ -363,7 +363,10 @@ w.result=JsonUtility.ToJson(new Reply{id=c.id,ok=true,gpuOutput=gpuVideoExport.O
    if(data==null || data.source!=name || data.@static==null)throw new Exception("Face collider metadata mismatch: "+code);
    (outfit?outfit:hair).AddFaceColliders(face.transform,data.@static);
   }
-  if(outfit && hair)hair.AddExternalColliders(outfit);
+  if(outfit && hair){
+   hair.AddExternalColliders(outfit);
+   hair.hairBodyContact?.BindFace(surface);
+  }
   if(hair && faceSwingDir!=null){
    var fringe=hair.gameObject.AddComponent<FringeFaceContact>();
    bool report=Array.IndexOf(Environment.GetCommandLineArgs(),"-creator-proxy-diagnostics")>=0;
