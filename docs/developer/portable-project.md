@@ -33,6 +33,14 @@
 
 ## 资源归属
 
+### 单句富文本与多段配音
+
+对白记录的 `speaker` 是整句显示名，`text` 是完整可读正文。存在局部格式或朗读者覆盖时，`runs` 按顺序保存文字和被覆盖的属性，拼接结果须等于 `text`。工作台的 `<speaker>` 和 `<style>` 语法是这组数据的编辑视图。未闭合的标签可作为 `tagDraft` 保存，播放和导出使用上一次有效正文。旧工程缺少 `runs` 时按整句设置读取。
+
+分段配音设置保存在 `partSettings`。应用后，每个音频片段用 `assetId` 引用自己的声音，用 `partIndex` 和 `partOffset` 记录顺序和相对于整句开口时刻的偏移。字幕覆盖整个剧情单元；角色口型通过 `lipSyncSource.audioClipId` 对应实际发声片段。交接多声部工程时应随包保留所有已用音频素材。只读取旧式 `dialogue.voice` 会漏掉分段录音。[字段校验与往返回归](../../apps/desktop/electron/tests/dialogue-runs.test.js) · [用户操作](../user/dialogue.md)
+
+### 随包素材
+
 | 来源 | 工程包与接收方行为 |
 | --- | --- |
 | 工程中导入的媒体 | 已上轨和未上轨的记录及原文件均保存。所有权由工程 ID 与素材 ID 表示。 |
